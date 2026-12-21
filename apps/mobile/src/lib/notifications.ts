@@ -21,7 +21,7 @@ export function configureNotifications() {
     Notifications.setNotificationChannelAsync(CHANNEL, {
       name: 'Erinnerungen',
       importance: Notifications.AndroidImportance.DEFAULT,
-      lightColor: '#C6F432',
+      lightColor: '#2E6FF2',
     }).catch(() => undefined);
   }
   Notifications.addNotificationResponseReceivedListener((resp) => {

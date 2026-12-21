@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
 import {
   ACTIVITY_LABELS_DE,
   EQUIPMENT_LABELS_DE,
@@ -26,7 +25,7 @@ import { Card } from '@/ui/Card';
 import { Input, parseDecimal } from '@/ui/Input';
 import { ChipGroup } from '@/ui/Chip';
 import { ProgressBar } from '@/ui/ProgressBar';
-import { colors, radius, spacing } from '@/ui/theme';
+import { colors, fonts, radius, spacing } from '@/ui/theme';
 import { createPlanFromTemplate, ensureSettingsRows, logWeight, saveProfile, saveReminderSettings } from '@/data/actions';
 import { isBackendConfigured } from '@/lib/supabase';
 import { requestNotificationPermission } from '@/lib/notifications';
@@ -161,13 +160,10 @@ export default function Onboarding() {
   if (step === 'welcome') {
     return (
       <View style={{ flex: 1, backgroundColor: colors.bg }}>
-        <LinearGradient colors={['rgba(198,244,50,0.18)', 'rgba(11,12,14,0)']} style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 420 }} />
         <Screen scroll={false} contentStyle={{ justifyContent: 'space-between', paddingVertical: spacing.huge }}>
           <View style={{ gap: spacing.lg, marginTop: spacing.huge }}>
-            <View style={{ width: 64, height: 64, borderRadius: 20, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}>
-              <Text variant="display" color={colors.onAccent}>
-                G
-              </Text>
+            <View style={{ width: 72, height: 72, borderRadius: radius.xl, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }} accessibilityLabel="Gymolingo Logo">
+              <Text style={{ fontFamily: fonts.heavy, fontSize: 27, lineHeight: 25, color: colors.onAccent, textAlign: 'center', paddingTop: 3 }}>{'GYM\nLNG'}</Text>
             </View>
             <Text variant="display">Gymolingo</Text>
             <Text variant="h3" tone="secondary" style={{ fontFamily: 'Barlow_500Medium' }}>

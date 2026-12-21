@@ -263,7 +263,7 @@ function ExerciseBlock({
       </Row>
 
       {suggestion && (
-        <Pressable onPress={() => setShowWhy((v) => !v)} style={{ marginTop: spacing.sm, backgroundColor: colors.accentSofter, borderRadius: radius.md, padding: spacing.sm, borderWidth: 1, borderColor: 'rgba(198,244,50,0.18)' }} accessibilityRole="button" accessibilityLabel="Begründung anzeigen">
+        <Pressable onPress={() => setShowWhy((v) => !v)} style={{ marginTop: spacing.sm, backgroundColor: colors.accentSofter, borderRadius: radius.md, padding: spacing.sm, borderWidth: 1, borderColor: 'rgba(46,111,242,0.25)' }} accessibilityRole="button" accessibilityLabel="Begründung anzeigen">
           <Row>
             <Ionicons name="trending-up" size={16} color={colors.accent} />
             <Text variant="smallMedium" style={{ flex: 1 }} testID={`suggestion-${exerciseId}`}>

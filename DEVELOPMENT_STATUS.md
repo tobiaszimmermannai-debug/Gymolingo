@@ -147,7 +147,7 @@ Letzte Aktualisierung: 2026-09-30
 - Status-Meldungen: `profiles.status_emoji/status_text/status_until`, `set_status()` (kürzt auf 80 Zeichen), `friends_activity()` liefert aktive Status (unabhängig von `share_online_status` – der Status ist bewusst gesetzt). Migration idempotent; Update für bestehende Projekte: `supabase/updates/2026-09-30-status.sql`. Ohne Update speichert die App lokal und meldet „Datenbank-Update nötig“.
 - „Zuletzt online“: `profiles.last_seen_at`, `touch_last_seen()`, `friends_activity()` (nur Freunde, abschaltbar via `share_online_status`), Anzeige im **Tagesbriefing** auf Home.
 - Edge Functions prüfen den Nutzer selbst (`verify_jwt = false`, `auth.getUser`) – kompatibel mit neuen Supabase-Signaturschlüsseln; `apikey` wird aus der Anfrage übernommen.
-- App-Icon blau (Verlauf #3B82F6→#1D4ED8, weißes G); App-Akzent seit 21.12. ebenfalls Blau (#2E6FF2).
+- Logo (21.12., Nutzerwunsch „moderner, im WRSTBHVR-Schriftstil“): Wortmarke GYMLNG (Gymolingo ohne Vokale), gestapelt GYM/LNG in Barlow Condensed Black (OFL), weiß auf flachem Blau #2E6FF2. Eigene Gestaltung, nur der Stil (fette schmale Versalien ohne Vokale) ist angelehnt. Icons erzeugt `node scripts/gen-icons.mjs`. App-Name bleibt Gymolingo.
 - KFA: primär aus Fotos (startet automatisch nach neuem Foto, Einwilligung einmalig), Navy-Formel als Alternative ohne KI.
 - Hosting der PWA auf GitHub Pages (Repo öffentlich) mit `EXPO_BASE_URL=/Gymolingo`; `scripts/pwa-base.mjs` passt index.html/Manifest an und legt 404.html als SPA-Fallback an.
 - Trends/PRs/Plateaus mit reinem Epley-e1RM; RIR-bereinigter e1RM nur für die Größe von Gewichtssprüngen. Kraftveränderung = Median der Sitzungsbestwerte.

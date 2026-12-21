@@ -159,7 +159,7 @@ export default function Achievements() {
           {BADGES.map((b) => {
             const u = unlockedMap.get(b.id);
             return (
-              <View key={b.id} testID={`badge-${b.id}`} style={{ width: '31.5%', padding: spacing.sm, borderRadius: radius.lg, backgroundColor: u ? colors.accentSofter : colors.surface, borderWidth: 1, borderColor: u ? 'rgba(198,244,50,0.3)' : colors.border, alignItems: 'center', gap: 4, opacity: u ? 1 : 0.45 }}>
+              <View key={b.id} testID={`badge-${b.id}`} style={{ width: '31.5%', padding: spacing.sm, borderRadius: radius.lg, backgroundColor: u ? colors.accentSofter : colors.surface, borderWidth: 1, borderColor: u ? 'rgba(46,111,242,0.35)' : colors.border, alignItems: 'center', gap: 4, opacity: u ? 1 : 0.45 }}>
                 <Text variant="h1">{u ? b.icon : '🔒'}</Text>
                 <Text variant="smallMedium" align="center" numberOfLines={2}>
                   {b.title}
