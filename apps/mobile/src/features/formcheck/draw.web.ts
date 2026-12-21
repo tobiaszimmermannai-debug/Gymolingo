@@ -30,7 +30,7 @@ export function viewFit(cw: number, areaH: number, vw: number, vh: number): Fit 
   return { dx: (cw - dw) / 2, dy: (areaH - dh) / 2, dw, dh, contained: true };
 }
 
-const ACCENT = '#C6F432';
+const ACCENT = '#5B95FF';
 
 export function drawScene(
   ctx: CanvasRenderingContext2D,
@@ -92,8 +92,6 @@ export function drawScene(
     ctx.lineWidth = 2.5 * unit;
     ctx.strokeStyle = marker.lost ? '#F5B83D' : ACCENT;
     ctx.setLineDash(marker.lost ? [6 * unit, 6 * unit] : []);
-    ctx.shadowColor = ctx.strokeStyle;
-    ctx.shadowBlur = marker.lost ? 0 : 12 * unit;
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.stroke();
@@ -114,8 +112,6 @@ export function drawScene(
     ctx.lineCap = 'round';
     ctx.strokeStyle = color;
     ctx.lineWidth = 4.5 * unit;
-    ctx.shadowColor = color;
-    ctx.shadowBlur = 14 * unit;
     for (const [a, b] of SKELETON) {
       if (!ok(a) || !ok(b)) continue;
       ctx.beginPath();
@@ -155,12 +151,12 @@ export function drawHud(ctx: CanvasRenderingContext2D, label: string, reps: numb
   else ctx.rect(x, y, boxW, boxH);
   ctx.fill();
   ctx.fillStyle = '#A6ACB5';
-  ctx.font = `600 ${18 * u}px Inter, system-ui, sans-serif`;
+  ctx.font = `${18 * u}px Barlow_600SemiBold, system-ui, sans-serif`;
   ctx.fillText(label, x + 22 * u, y + 36 * u);
   ctx.fillStyle = '#F4F5F7';
-  ctx.font = `800 ${52 * u}px Inter, system-ui, sans-serif`;
+  ctx.font = `${56 * u}px BarlowCondensed_700Bold, system-ui, sans-serif`;
   ctx.fillText(String(reps), x + 22 * u, y + 94 * u);
-  ctx.font = `600 ${18 * u}px Inter, system-ui, sans-serif`;
+  ctx.font = `${18 * u}px Barlow_600SemiBold, system-ui, sans-serif`;
   ctx.fillStyle = color;
   ctx.beginPath();
   ctx.arc(x + 130 * u, y + 76 * u, 8 * u, 0, Math.PI * 2);
@@ -168,7 +164,7 @@ export function drawHud(ctx: CanvasRenderingContext2D, label: string, reps: numb
   ctx.fillStyle = '#F4F5F7';
   ctx.fillText(STATUS_LABEL_DE[status], x + 146 * u, y + 82 * u);
   if (cue) {
-    ctx.font = `500 ${15 * u}px Inter, system-ui, sans-serif`;
+    ctx.font = `${15 * u}px Barlow_500Medium, system-ui, sans-serif`;
     ctx.fillStyle = '#A6ACB5';
     ctx.fillText(cue.length > 30 ? `${cue.slice(0, 29)}…` : cue, x + 130 * u, y + 104 * u);
   }

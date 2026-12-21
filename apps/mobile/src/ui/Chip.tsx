@@ -24,8 +24,6 @@ export function Chip({ label, selected, onPress, icon, testID, style }: { label:
           paddingVertical: 8,
           borderRadius: radius.pill,
           backgroundColor: selected ? colors.accent : colors.surface2,
-          borderWidth: 1,
-          borderColor: selected ? colors.accent : colors.border,
           flexDirection: 'row',
           alignItems: 'center',
           gap: 6,
@@ -71,7 +69,7 @@ export function ChipGroup<T extends string>({ options, value, onChange, multi, t
 
 export function Segmented<T extends string>({ options, value, onChange, testIDPrefix }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void; testIDPrefix?: string }) {
   return (
-    <View style={{ flexDirection: 'row', backgroundColor: colors.surface2, borderRadius: radius.pill, padding: 3, borderWidth: 1, borderColor: colors.border }}>
+    <View style={{ flexDirection: 'row', backgroundColor: colors.surface2, borderRadius: radius.md, padding: 3 }}>
       {options.map((o) => {
         const active = o.value === value;
         return (
@@ -84,7 +82,7 @@ export function Segmented<T extends string>({ options, value, onChange, testIDPr
               haptic('light');
               onChange(o.value);
             }}
-            style={{ flex: 1, paddingVertical: 7, borderRadius: radius.pill, backgroundColor: active ? colors.surface3 : 'transparent', alignItems: 'center' }}
+            style={{ flex: 1, paddingVertical: 7, borderRadius: radius.md - 3, backgroundColor: active ? colors.surface3 : 'transparent', alignItems: 'center' }}
           >
             <Text variant="smallMedium" tone={active ? 'default' : 'secondary'}>
               {o.label}

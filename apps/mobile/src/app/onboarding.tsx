@@ -170,7 +170,7 @@ export default function Onboarding() {
               </Text>
             </View>
             <Text variant="display">Gymolingo</Text>
-            <Text variant="h3" tone="secondary" style={{ fontFamily: 'Inter_500Medium' }}>
+            <Text variant="h3" tone="secondary" style={{ fontFamily: 'Barlow_500Medium' }}>
               Training, Ernährung und Fortschritt an einem Ort.
             </Text>
             <View style={{ gap: spacing.sm, marginTop: spacing.lg }}>

@@ -28,7 +28,7 @@ import {
 } from '@gymolingo/core';
 import { Text } from '@/ui/Text';
 import { Button } from '@/ui/Button';
-import { colors, radius, spacing } from '@/ui/theme';
+import { colors, fonts, radius, spacing } from '@/ui/theme';
 import { useDB, uuid } from '@/data/store';
 import { addSet, toggleSetComplete, updateSet } from '@/data/actions';
 import { createPoseDetector, type DetectedPose, type PoseDetector } from './detector.web';
@@ -486,7 +486,7 @@ export function LiveView({ initialItem, workout }: { initialItem: string; workou
     <View style={{ flex: 1, backgroundColor: '#000', overflow: 'hidden' }} testID="live-screen">
       <video ref={videoRef} playsInline muted autoPlay style={{ position: 'absolute', width: 2, height: 2, opacity: 0, pointerEvents: 'none' }} />
       <canvas ref={canvasRef} onClick={onImageTap} data-testid="live-canvas" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', cursor: 'crosshair' }} />
-      <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none', transition: 'box-shadow 220ms ease', boxShadow: ready && fb?.visible ? `inset 0 0 0 3px ${color}cc, inset 0 0 120px ${color}55` : 'none' }} />
+      <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none', transition: 'box-shadow 220ms ease', boxShadow: ready && fb?.visible ? `inset 0 0 0 3px ${color}` : 'none' }} />
 
       {/* top bar */}
       <View style={{ position: 'absolute', top: insets.top + spacing.sm, left: spacing.md, right: spacing.md, gap: spacing.md }}>
@@ -623,7 +623,7 @@ export function LiveView({ initialItem, workout }: { initialItem: string; workou
             <CircleButton icon="refresh" label="Zähler zurücksetzen" testID="live-reset" onPress={newSet} />
           </View>
           <View style={{ alignItems: 'center' }}>
-            <Text testID="live-reps" style={{ fontFamily: 'Inter_800ExtraBold', fontSize: 64, lineHeight: 68, letterSpacing: -2, color: colors.text, fontVariant: ['tabular-nums'] }}>
+            <Text testID="live-reps" style={{ fontFamily: fonts.heavy, fontSize: 76, lineHeight: 78, color: colors.text, fontVariant: ['tabular-nums'] }}>
               {counter}
             </Text>
             <Text variant="caption" tone="secondary">

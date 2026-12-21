@@ -45,8 +45,8 @@ export default function Community() {
   if (!isBackendConfigured || !account) {
     return (
       <Screen title="Community" tabBarPadding testID="community-screen">
-        <Card variant="accent">
-          <Text variant="h2">Gemeinsam dranbleiben</Text>
+        <Card>
+          <Text variant="h2">Mit Freunden trainieren</Text>
           <Text tone="secondary" style={{ marginTop: 6 }}>
             Ranglisten, Challenges und Status mit Freunden. Gewicht, Ernährung und Fotos bleiben privat.
           </Text>
@@ -54,7 +54,7 @@ export default function Community() {
             <Button title="Kostenloses Konto erstellen" style={{ marginTop: spacing.md }} onPress={() => router.push('/auth?mode=signup')} testID="community-signup" />
           ) : (
             <Text variant="small" tone="muted" style={{ marginTop: spacing.md }}>
-              Lokaler Modus ohne Server. Die Community braucht ein verbundenes Supabase-Projekt.
+              Dafür muss die App mit dem Server verbunden sein.
             </Text>
           )}
           <Button title="App mit Freunden teilen" icon="share-social-outline" variant="secondary" style={{ marginTop: spacing.sm }} onPress={() => router.push('/community/invite')} testID="open-invite" />

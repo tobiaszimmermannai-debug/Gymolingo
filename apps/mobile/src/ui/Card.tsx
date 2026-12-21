@@ -13,11 +13,12 @@ interface CardProps {
 
 export function Card({ children, style, onPress, variant = 'default', padding = spacing.lg, testID, accessibilityLabel }: CardProps) {
   const base: ViewStyle = {
-    backgroundColor: variant === 'accent' ? colors.accentSoft : variant === 'outline' ? 'transparent' : variant === 'elevated' ? colors.surface2 : colors.surface,
+    backgroundColor: variant === 'accent' ? colors.accentSofter : variant === 'outline' ? 'transparent' : variant === 'elevated' ? colors.surface2 : colors.surface,
     borderRadius: radius.xl,
     padding,
-    borderWidth: 1,
-    borderColor: variant === 'accent' ? 'rgba(198,244,50,0.28)' : colors.border,
+    // flat surfaces; only outline and accent cards draw an edge
+    borderWidth: variant === 'outline' || variant === 'accent' ? 1 : 0,
+    borderColor: variant === 'accent' ? 'rgba(46,111,242,0.35)' : colors.border,
   };
   if (onPress) {
     return (

@@ -1,59 +1,65 @@
-/** Gymolingo design tokens – premium dark UI with lime accent. */
+/**
+ * Gymolingo design tokens. Dark, sporty and calm: graphite neutrals, one
+ * accent (the blue of the app icon), no glows. Barlow for UI text, Barlow
+ * Condensed for headlines and numbers.
+ */
 import type { TextStyle } from 'react-native';
 export const colors = {
-  bg: '#0B0C0E',
-  bgElevated: '#101215',
-  surface: '#15171B',
-  surface2: '#1C1F24',
-  surface3: '#252930',
-  border: '#2A2E35',
-  borderStrong: '#3A3F48',
-  text: '#F4F5F7',
-  textSecondary: '#A6ACB5',
-  textMuted: '#6E7580',
-  accent: '#C6F432',
-  accentPressed: '#B2DD24',
-  accentSoft: 'rgba(198, 244, 50, 0.14)',
-  accentSofter: 'rgba(198, 244, 50, 0.07)',
-  onAccent: '#0B0C0E',
-  protein: '#C6F432',
-  carbs: '#F5B83D',
-  fat: '#FF7A59',
-  fiber: '#8B9DFF',
-  kcal: '#F4F5F7',
-  steps: '#5AC8FA',
-  weight: '#B79CFF',
-  success: '#4ADE80',
-  warning: '#F5B83D',
-  danger: '#FF5C5C',
-  dangerSoft: 'rgba(255, 92, 92, 0.12)',
-  info: '#5AC8FA',
+  bg: '#0E0F11',
+  bgElevated: '#141518',
+  surface: '#17181B',
+  surface2: '#1F2024',
+  surface3: '#2A2B30',
+  border: '#26272C',
+  borderStrong: '#3A3B42',
+  text: '#F2F2F3',
+  textSecondary: '#A3A3AB',
+  textMuted: '#6E6E77',
+  accent: '#2E6FF2',
+  accentPressed: '#255FD6',
+  accentSoft: 'rgba(46, 111, 242, 0.16)',
+  accentSofter: 'rgba(46, 111, 242, 0.08)',
+  onAccent: '#FFFFFF',
+  protein: '#5B95FF',
+  carbs: '#F2B544',
+  fat: '#F07A5A',
+  fiber: '#9C8CF5',
+  kcal: '#F2F2F3',
+  steps: '#4FC3E8',
+  weight: '#B59CFF',
+  success: '#43C97A',
+  warning: '#F2B544',
+  danger: '#F2555A',
+  dangerSoft: 'rgba(242, 85, 90, 0.12)',
+  info: '#4FC3E8',
   overlay: 'rgba(0, 0, 0, 0.6)',
 } as const;
 
 export const spacing = { xxs: 2, xs: 4, sm: 8, md: 12, lg: 16, xl: 20, xxl: 24, xxxl: 32, huge: 48 } as const;
-export const radius = { sm: 8, md: 12, lg: 16, xl: 22, xxl: 28, pill: 999 } as const;
+/** cards 14, buttons and inputs 10, sheets 20, small tags full pill */
+export const radius = { sm: 6, md: 10, lg: 12, xl: 14, xxl: 20, pill: 999 } as const;
 
 export const fonts = {
-  regular: 'Inter_400Regular',
-  medium: 'Inter_500Medium',
-  semibold: 'Inter_600SemiBold',
-  bold: 'Inter_700Bold',
-  heavy: 'Inter_800ExtraBold',
+  regular: 'Barlow_400Regular',
+  medium: 'Barlow_500Medium',
+  semibold: 'Barlow_600SemiBold',
+  bold: 'Barlow_700Bold',
+  heavy: 'BarlowCondensed_700Bold',
+  condensed: 'BarlowCondensed_600SemiBold',
 } as const;
 
 const typeDefs = {
-  display: { fontFamily: fonts.heavy, fontSize: 34, lineHeight: 40, letterSpacing: -0.8 },
-  h1: { fontFamily: fonts.bold, fontSize: 26, lineHeight: 32, letterSpacing: -0.5 },
-  h2: { fontFamily: fonts.bold, fontSize: 20, lineHeight: 26, letterSpacing: -0.3 },
-  h3: { fontFamily: fonts.semibold, fontSize: 16, lineHeight: 22, letterSpacing: -0.1 },
-  body: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 21 },
-  bodyMedium: { fontFamily: fonts.medium, fontSize: 15, lineHeight: 21 },
-  small: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 18 },
-  smallMedium: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 18 },
-  caption: { fontFamily: fonts.semibold, fontSize: 11, lineHeight: 14, letterSpacing: 0.6, textTransform: 'uppercase' as const },
-  number: { fontFamily: fonts.bold, fontSize: 22, lineHeight: 26, letterSpacing: -0.4, fontVariant: ['tabular-nums' as const] },
-  numberLarge: { fontFamily: fonts.heavy, fontSize: 40, lineHeight: 44, letterSpacing: -1.2, fontVariant: ['tabular-nums' as const] },
+  display: { fontFamily: fonts.heavy, fontSize: 36, lineHeight: 40, letterSpacing: -0.2 },
+  h1: { fontFamily: fonts.heavy, fontSize: 30, lineHeight: 34, letterSpacing: -0.1 },
+  h2: { fontFamily: fonts.bold, fontSize: 20, lineHeight: 25 },
+  h3: { fontFamily: fonts.semibold, fontSize: 17, lineHeight: 22 },
+  body: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 22 },
+  bodyMedium: { fontFamily: fonts.medium, fontSize: 16, lineHeight: 22 },
+  small: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 19 },
+  smallMedium: { fontFamily: fonts.medium, fontSize: 14, lineHeight: 19 },
+  caption: { fontFamily: fonts.medium, fontSize: 12, lineHeight: 16 },
+  number: { fontFamily: fonts.heavy, fontSize: 26, lineHeight: 28, fontVariant: ['tabular-nums' as const] },
+  numberLarge: { fontFamily: fonts.heavy, fontSize: 48, lineHeight: 50, letterSpacing: -0.5, fontVariant: ['tabular-nums' as const] },
 } as const;
 
 export type TypeVariant = keyof typeof typeDefs;

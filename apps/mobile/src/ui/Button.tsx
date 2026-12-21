@@ -1,6 +1,6 @@
 import { ActivityIndicator, Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, radius, spacing } from './theme';
+import { colors, fonts, radius, spacing } from './theme';
 import { Text } from './Text';
 import { haptic } from '@/lib/haptics';
 
@@ -36,8 +36,8 @@ export function Button({ title, onPress, variant = 'primary', size = 'md', icon,
     danger: colors.danger,
     outline: colors.text,
   };
-  const h = size === 'sm' ? 36 : size === 'lg' ? 56 : 46;
-  const fs = size === 'sm' ? 13 : size === 'lg' ? 17 : 15;
+  const h = size === 'sm' ? 36 : size === 'lg' ? 54 : 48;
+  const fs = size === 'sm' ? 14 : size === 'lg' ? 17 : 16;
   return (
     <Pressable
       testID={testID}
@@ -53,13 +53,14 @@ export function Button({ title, onPress, variant = 'primary', size = 'md', icon,
         {
           height: h,
           paddingHorizontal: size === 'sm' ? spacing.md : spacing.xl,
-          borderRadius: radius.pill,
+          borderRadius: radius.md,
           backgroundColor: pressed && variant === 'primary' ? colors.accentPressed : bg[variant],
           alignItems: 'center',
           justifyContent: 'center',
           flexDirection: 'row',
           gap: spacing.sm,
-          opacity: disabled ? 0.4 : pressed ? 0.85 : 1,
+          opacity: disabled ? 0.4 : pressed && variant !== 'primary' ? 0.75 : 1,
+          transform: [{ scale: pressed ? 0.985 : 1 }],
           borderWidth: variant === 'outline' ? 1 : 0,
           borderColor: colors.borderStrong,
           alignSelf: full ? 'stretch' : 'auto',
@@ -71,8 +72,8 @@ export function Button({ title, onPress, variant = 'primary', size = 'md', icon,
         <ActivityIndicator color={fg[variant]} />
       ) : (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-          {icon && <Ionicons name={icon} size={fs + 3} color={fg[variant]} />}
-          <Text variant="bodyMedium" style={{ fontSize: fs, fontFamily: 'Inter_600SemiBold' }} color={fg[variant]}>
+          {icon && <Ionicons name={icon} size={fs + 2} color={fg[variant]} />}
+          <Text variant="bodyMedium" style={{ fontSize: fs, lineHeight: fs + 4, fontFamily: fonts.semibold }} color={fg[variant]}>
             {title}
           </Text>
           {iconRight && <Ionicons name={iconRight} size={fs + 3} color={fg[variant]} />}

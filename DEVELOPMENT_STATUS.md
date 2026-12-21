@@ -23,7 +23,7 @@ Letzte Aktualisierung: 2026-09-30
 ## Anforderungen & Status
 
 ### 1. Design & Navigation
-- ✅ Premium Dark Mode, Anthrazit/Schwarz, Lime-Akzent, Inter-Typografie
+- ✅ Dark Mode (Anthrazit), ein Akzent: Icon-Blau #2E6FF2, Schrift Barlow + Barlow Condensed (Überschriften/Zahlen)
 - ✅ Karten, Fortschrittsringe, Balken, interaktive SVG-Diagramme (Tooltip per Tippen/Ziehen)
 - ✅ Mobile-first, max. Inhaltsbreite für Tablet/Web
 - ✅ App-Icon, adaptives Android-Icon, Splash, Favicon, PWA-Icons (`node scripts/gen-icons.mjs` aus `assets-src/mark.svg`)
@@ -147,13 +147,15 @@ Letzte Aktualisierung: 2026-09-30
 - Status-Meldungen: `profiles.status_emoji/status_text/status_until`, `set_status()` (kürzt auf 80 Zeichen), `friends_activity()` liefert aktive Status (unabhängig von `share_online_status` – der Status ist bewusst gesetzt). Migration idempotent; Update für bestehende Projekte: `supabase/updates/2026-09-30-status.sql`. Ohne Update speichert die App lokal und meldet „Datenbank-Update nötig“.
 - „Zuletzt online“: `profiles.last_seen_at`, `touch_last_seen()`, `friends_activity()` (nur Freunde, abschaltbar via `share_online_status`), Anzeige im **Tagesbriefing** auf Home.
 - Edge Functions prüfen den Nutzer selbst (`verify_jwt = false`, `auth.getUser`) – kompatibel mit neuen Supabase-Signaturschlüsseln; `apikey` wird aus der Anfrage übernommen.
-- App-Icon blau (Verlauf #3B82F6→#1D4ED8, weißes G); App-Oberfläche bleibt Anthrazit/Lime.
+- App-Icon blau (Verlauf #3B82F6→#1D4ED8, weißes G); App-Akzent seit 21.12. ebenfalls Blau (#2E6FF2).
 - KFA: primär aus Fotos (startet automatisch nach neuem Foto, Einwilligung einmalig), Navy-Formel als Alternative ohne KI.
 - Hosting der PWA auf GitHub Pages (Repo öffentlich) mit `EXPO_BASE_URL=/Gymolingo`; `scripts/pwa-base.mjs` passt index.html/Manifest an und legt 404.html als SPA-Fallback an.
 - Trends/PRs/Plateaus mit reinem Epley-e1RM; RIR-bereinigter e1RM nur für die Größe von Gewichtssprüngen. Kraftveränderung = Median der Sitzungsbestwerte.
 - Wochenbericht wird live aus den Daten berechnet; gespeichert nur, wenn die Woche Daten hat; KI-Text bleibt, bis er erzwungen neu erzeugt wird.
 - Web persistiert sofort (IndexedDB), nativ mit 150 ms Debounce + Flush bei App-Wechsel.
 - Demo-Daten (`generateDemoData`, 12 Wochen, deterministisch) für visuelle QA: `EXPO_PUBLIC_DEV_TOOLS=true` oder `npm run db:seed-demo`.
+
+- UI-Überarbeitung (Nutzerwunsch 21.12., „unten ungleich, sieht nach AI slop aus“): Tab-Leiste mit gleichen Feldern (Icon-Slot 44×28 + eine Label-Zeile, gemeinsame Grundlinie), Kamera-Tab ohne erhöhten Leuchtknopf, Leiste deckend. Keine Glows, flache Flächen, gruppierte Listen (`ui/List.tsx`) statt Kartenstapel. Radien: Karten 14, Buttons/Eingaben 10, Sheets 20, Chips Pill. Kamera-Tab neu: aktuelle Übung + „Kamera starten“, Übungsliste, Aufnahmen, Einstellungen als Liste; Legende und lange Erklärtexte entfernt.
 
 ## Letzter erfolgreich getesteter Stand
 - Stand „Kamera-Form-Check": core 169/169, DB 83/83, Edge 38/38, E2E lokal 22/22, E2E Backend 6/6, Typecheck grün.

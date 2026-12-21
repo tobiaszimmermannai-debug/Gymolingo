@@ -225,13 +225,6 @@ function MealSection({ meal, date, entries, kcal, protein }: { meal: MealType; d
           </View>
         </Pressable>
       ))}
-      {entries.length === 0 && (
-        <Pressable onPress={() => router.push(`/nutrition/add?date=${date}&meal=${meal}`)} style={{ marginTop: spacing.sm, padding: spacing.sm, borderRadius: radius.md, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.border }} accessibilityRole="button">
-          <Text variant="small" tone="muted" align="center">
-            Noch nichts eingetragen
-          </Text>
-        </Pressable>
-      )}
     </Card>
   );
 }

@@ -3,7 +3,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import type { ComponentProps } from 'react';
 import type { Tabs } from 'expo-router/js-tabs';
-import { colors, radius } from './theme';
+import { colors, fonts, radius } from './theme';
 import { Text } from './Text';
 import { haptic } from '@/lib/haptics';
 
@@ -12,11 +12,13 @@ type BottomTabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tab
 const ICONS: Record<string, [keyof typeof Ionicons.glyphMap, keyof typeof Ionicons.glyphMap]> = {
   index: ['home', 'home-outline'],
   training: ['barbell', 'barbell-outline'],
+  camera: ['scan', 'scan'],
   nutrition: ['restaurant', 'restaurant-outline'],
   progress: ['stats-chart', 'stats-chart-outline'],
   community: ['people', 'people-outline'],
 };
 
+/** Every tab has the same box: 44×28 icon slot + one label line, so all labels share one baseline. */
 export function TabBar({ state, descriptors, navigation }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
   return (
@@ -26,9 +28,10 @@ export function TabBar({ state, descriptors, navigation }: BottomTabBarProps) {
         left: 0,
         right: 0,
         bottom: 0,
-        paddingBottom: Math.max(insets.bottom, 10),
-        paddingTop: 8,
-        backgroundColor: 'rgba(11,12,14,0.985)',
+        paddingBottom: Math.max(insets.bottom, 8),
+        paddingTop: 6,
+        backgroundColor: colors.bg,
+        zIndex: 10,
         borderTopWidth: 1,
         borderTopColor: colors.border,
         alignItems: 'center',
@@ -39,29 +42,8 @@ export function TabBar({ state, descriptors, navigation }: BottomTabBarProps) {
           const focused = state.index === index;
           const label = descriptors[route.key]?.options.title ?? route.name;
           const [on, off] = ICONS[route.name] ?? ['ellipse', 'ellipse-outline'];
-          if (route.name === 'camera')
-            return (
-              <Pressable
-                key={route.key}
-                testID="tab-camera"
-                accessibilityRole="tab"
-                accessibilityState={{ selected: focused }}
-                accessibilityLabel={label}
-                onPress={() => {
-                  haptic('medium');
-                  const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
-                  if (!focused && !event.defaultPrevented) navigation.navigate(route.name);
-                }}
-                style={{ flex: 1, alignItems: 'center', gap: 3 }}
-              >
-                <View style={{ width: 52, height: 52, marginTop: -20, borderRadius: 26, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center', borderWidth: 4, borderColor: colors.bg, shadowColor: colors.accent, shadowOpacity: focused ? 0.55 : 0.3, shadowRadius: 14, shadowOffset: { width: 0, height: 4 } }}>
-                  <Ionicons name="scan" size={24} color={colors.onAccent} />
-                </View>
-                <Text variant="caption" style={{ textTransform: 'none', letterSpacing: 0.1, fontSize: 10.5 }} color={focused ? colors.text : colors.textMuted}>
-                  {label}
-                </Text>
-              </Pressable>
-            );
+          const camera = route.name === 'camera';
+          const tint = focused ? (camera ? colors.onAccent : colors.text) : colors.textMuted;
           return (
             <Pressable
               key={route.key}
@@ -70,16 +52,25 @@ export function TabBar({ state, descriptors, navigation }: BottomTabBarProps) {
               accessibilityState={{ selected: focused }}
               accessibilityLabel={label}
               onPress={() => {
-                haptic('light');
+                haptic(camera ? 'medium' : 'light');
                 const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
                 if (!focused && !event.defaultPrevented) navigation.navigate(route.name);
               }}
-              style={{ flex: 1, alignItems: 'center', gap: 3, paddingVertical: 2 }}
+              style={({ pressed }) => ({ flex: 1, minWidth: 0, alignItems: 'center', gap: 2, paddingVertical: 2, opacity: pressed ? 0.6 : 1 })}
             >
-              <View style={{ paddingHorizontal: 16, paddingVertical: 4, borderRadius: radius.pill, backgroundColor: focused ? colors.accentSoft : 'transparent' }}>
-                <Ionicons name={focused ? on : off} size={22} color={focused ? colors.accent : colors.textMuted} />
+              <View
+                style={{
+                  width: 44,
+                  height: 28,
+                  borderRadius: radius.md,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  backgroundColor: camera ? (focused ? colors.accent : colors.surface3) : 'transparent',
+                }}
+              >
+                <Ionicons name={focused ? on : off} size={camera ? 18 : 21} color={camera && !focused ? colors.text : focused && !camera ? colors.accent : tint} />
               </View>
-              <Text variant="caption" style={{ textTransform: 'none', letterSpacing: 0.1, fontSize: 10.5 }} color={focused ? colors.text : colors.textMuted}>
+              <Text numberOfLines={1} maxFontSizeMultiplier={1.15} style={{ fontFamily: focused ? fonts.semibold : fonts.medium, fontSize: 11, lineHeight: 14 }} color={focused ? colors.text : colors.textMuted}>
                 {label}
               </Text>
             </Pressable>

@@ -59,7 +59,7 @@ export default function Home() {
         onPress={() => router.push('/status')}
         accessibilityRole="button"
         accessibilityLabel={status ? `Status: ${status.text}` : 'Status setzen'}
-        style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: '100%', marginTop: -spacing.sm, paddingHorizontal: 12, paddingVertical: 6, borderRadius: radius.pill, backgroundColor: colors.surface2, borderWidth: 1, borderColor: status ? colors.border : 'transparent' }}
+        style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: '100%', marginTop: -spacing.sm, paddingHorizontal: 12, paddingVertical: 6, borderRadius: radius.pill, backgroundColor: colors.surface2 }}
       >
         {status ? <Text variant="small">{status.emoji}</Text> : <Ionicons name="happy-outline" size={16} color={colors.textSecondary} />}
         <Text variant="small" tone={status ? 'default' : 'secondary'} numberOfLines={1} style={{ flexShrink: 1 }}>
@@ -71,11 +71,9 @@ export default function Home() {
 
       {/* Streaks */}
       <Pressable onPress={() => router.push('/achievements')} accessibilityRole="button" accessibilityLabel="Streaks und Erfolge">
-        <View style={{ borderRadius: radius.xl, padding: spacing.lg, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }}>
+        <View style={{ borderRadius: radius.xl, padding: spacing.lg, backgroundColor: colors.surface }}>
           <Row>
-            <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: colors.accentSoft, alignItems: 'center', justifyContent: 'center' }}>
-              <Ionicons name="flame" size={26} color={colors.accent} />
-            </View>
+            <Ionicons name="flame" size={28} color={colors.accent} />
             <View style={{ flex: 1 }}>
               <Text variant="h2" testID="best-streak">
                 {bestNow} {bestNow === 1 ? 'Tag' : 'Tage'} Serie

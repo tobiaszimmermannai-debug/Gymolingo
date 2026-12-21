@@ -49,4 +49,4 @@ export const formIcon = (id: FormExerciseId): IconName => ICONS[id] ?? 'barbell-
 
 export const VIEW_LABEL = { side: 'Seitlich', front: 'Frontal', diagonal: 'Schräg' } as const;
 
-export const STATUS_COLORS = { good: '#4ADE80', ok: '#F5B83D', bad: '#FF5C5C', none: '#6E7580' } as const;
+export const STATUS_COLORS = { good: '#43C97A', ok: '#F2B544', bad: '#F2555A', none: '#6E6E77' } as const;
