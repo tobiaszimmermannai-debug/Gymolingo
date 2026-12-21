@@ -44,6 +44,8 @@ export interface FormFeedback {
   lastRep: RepResult | null;
   /** wrist trails of the current or last rep (normalized image coordinates) */
   trails: TrailPoint[][];
+  /** hold exercises (plank): time in a valid position */
+  holdMs: number;
 }
 
 export interface SetSummary {
@@ -55,6 +57,8 @@ export interface SetSummary {
   avgOutMs: number | null;
   avgBackMs: number | null;
   results: RepResult[];
+  /** hold exercises: seconds held in a valid position */
+  holdMs: number;
 }
 
 const SEVERITY: Record<FormStatus, number> = { good: 0, ok: 1, bad: 2 };
@@ -88,6 +92,10 @@ export function createFormAnalyzer(id: FormExerciseId) {
   let repStart = 0;
   let turnAt = 0;
   let startLean = 0;
+  let startPose: PoseCtx | null = null;
+  // hold mode (plank)
+  let holdMs = 0;
+  let lastHoldT: number | null = null;
   let repWorst: RuleResult | null = null;
   const results: RepResult[] = [];
   let lastRep: RepResult | null = null;
@@ -109,7 +117,7 @@ export function createFormAnalyzer(id: FormExerciseId) {
 
   function finalizeSettle(t: number) {
     if (!settle) return;
-    const end = evalRules('end', { pose: settle.ctx, metric: settle.best, rest: rest ?? settle.best, startLean });
+    const end = evalRules('end', { pose: settle.ctx, metric: settle.best, rest: rest ?? settle.best, startLean, start: startPose });
     const all = worse(settle.worst, end);
     if (all && all.status !== settle.result.status) {
       settle.result.status = all.status;
@@ -120,6 +128,7 @@ export function createFormAnalyzer(id: FormExerciseId) {
     if (rest !== null && Number.isFinite(settle.best)) {
       rest = settle.best;
       startLean = settle.ctx.leanSigned;
+      startPose = settle.ctx;
     }
     settle = null;
   }
@@ -193,17 +202,21 @@ export function createFormAnalyzer(id: FormExerciseId) {
   function update(frame: PoseFrame): FormFeedback {
     const pose = new PoseCtx(frame, ex.required);
     const t = frame.t;
-    const base = { reps: results.length, lastRep, trails, rep: null as RepResult | null };
+    const base = { reps: results.length, lastRep, trails, rep: null as RepResult | null, holdMs };
     const visible = pose.visible(ex.required, !!ex.bothSides && pose.view !== 'side');
     const raw = visible ? (ex.id === 'free' ? freeMetric(pose, frame) : ex.metric(pose)) : null;
     if (raw === null || !Number.isFinite(raw)) {
       stableSince = null;
+      lastHoldT = null;
       return { ...base, visible: false, view: visible ? pose.view : null, status: 'none', cue: 'Ganzen Körper ins Bild bringen', phase, ready: rest !== null, metric: null };
     }
 
     ema = ema === null ? raw : ema + ALPHA * (raw - ema);
+
+    if (ex.mode === 'hold') return updateHold(pose, t, base);
+
     // holding still = the value stays within a small band (no slow drift into the next rep)
-    const stableTol = ex.id === 'free' ? 4 : 6;
+    const stableTol = ex.stableTol ?? (ex.id === 'free' ? 4 : 6);
     if (stableSince === null || Math.max(stableMax, ema) - Math.min(stableMin, ema) > stableTol) {
       stableSince = t;
       stableMin = stableMax = ema;
@@ -213,7 +226,7 @@ export function createFormAnalyzer(id: FormExerciseId) {
     }
     const stable = (ms: number) => stableSince !== null && t - stableSince >= ms;
 
-    const ctx = (p: PoseCtx, metric: number): RuleCtx => ({ pose: p, metric, rest: rest ?? metric, startLean });
+    const ctx = (p: PoseCtx, metric: number): RuleCtx => ({ pose: p, metric, rest: rest ?? metric, startLean, start: startPose });
     let completed: RepResult | null = null;
 
     const finishSettle = () => finalizeSettle(t);
@@ -229,6 +242,7 @@ export function createFormAnalyzer(id: FormExerciseId) {
       if (stable(STABLE_MS)) {
         rest = (stableMin + stableMax) / 2;
         startLean = pose.leanSigned;
+        startPose = pose;
       }
       if (rest !== null) {
         const d = ex.direction !== 'auto' ? fixedDir : (lockedDir ?? (Math.sign(ema - rest) || 1));
@@ -322,6 +336,17 @@ export function createFormAnalyzer(id: FormExerciseId) {
     return { ...base, rep: completed, reps: results.length, lastRep, visible: true, view: pose.view, status: shown, cue: shownCue, phase, ready: rest !== null, metric: Math.round(ema) };
   }
 
+  /** hold exercises: time counts while the body is in position and not graded red */
+  function updateHold(pose: PoseCtx, t: number, base: Omit<FormFeedback, 'visible' | 'view' | 'status' | 'cue' | 'phase' | 'ready' | 'metric'>): FormFeedback {
+    const live = evalRules('frame', { pose, metric: ema!, rest: ema!, startLean, start: startPose });
+    const inPos = ex.inPosition ? ex.inPosition(pose) : true;
+    const counting = inPos && live?.status !== 'bad';
+    if (counting && lastHoldT !== null) holdMs += Math.min(250, t - lastHoldT);
+    lastHoldT = counting ? t : null;
+    show(inPos ? (live?.status ?? 'good') : 'ok', inPos ? (live?.cue ?? (counting ? 'Halten' : null)) : 'In die Stützposition gehen');
+    return { ...base, holdMs, visible: true, view: pose.view, status: shown, cue: shownCue, phase: 'rest', ready: true, metric: Math.round(ema!) };
+  }
+
   function summary(): SetSummary {
     finalizeSettle(Infinity);
     const avg = (xs: number[]) => (xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : null);
@@ -334,6 +359,7 @@ export function createFormAnalyzer(id: FormExerciseId) {
       avgOutMs: avg(results.map((r) => r.outMs)),
       avgBackMs: avg(results.map((r) => r.backMs)),
       results: [...results],
+      holdMs: Math.round(holdMs),
     };
   }
 
@@ -347,6 +373,9 @@ export function createFormAnalyzer(id: FormExerciseId) {
     trails = [];
     settle = null;
     lockedDir = null;
+    startPose = null;
+    holdMs = 0;
+    lastHoldT = null;
     shown = 'good';
     shownCue = null;
     freeHist.length = 0;

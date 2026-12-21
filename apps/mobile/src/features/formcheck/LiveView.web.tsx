@@ -8,19 +8,62 @@ import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { createFormAnalyzer, FORM_EXERCISE_MAP, FORM_EXERCISES, STATUS_LABEL_DE, type FormAnalyzer, type FormExerciseId, type FormFeedback, type RepResult, type SetSummary } from '@gymolingo/core';
+import {
+  createFormAnalyzer,
+  createObjectAnalyzer,
+  FORM_EXERCISE_MAP,
+  formIdFor,
+  ObjectTracker,
+  STATUS_LABEL_DE,
+  toGray,
+  type FormAnalyzer,
+  type FormExerciseId,
+  type FormFeedback,
+  type ObjectAnalyzer,
+  type ObjectFeedback,
+  type ObjectRep,
+  type RepResult,
+  type SetSummary,
+  type TrackResult,
+} from '@gymolingo/core';
 import { Text } from '@/ui/Text';
 import { Button } from '@/ui/Button';
 import { colors, radius, spacing } from '@/ui/theme';
 import { useDB, uuid } from '@/data/store';
 import { addSet, toggleSetComplete, updateSet } from '@/data/actions';
 import { createPoseDetector, type DetectedPose, type PoseDetector } from './detector.web';
-import { drawHud, drawScene, viewFit } from './draw.web';
+import { drawHud, drawScene, viewFit, type Fit } from './draw.web';
 import { saveRecording, recordingsSupported } from './recordings.web';
-import { FORM_ICONS, saveFormSettings, STATUS_COLORS, useFormSettings, VIEW_LABEL } from './settings';
+import { formIcon, saveFormSettings, STATUS_COLORS, useFormSettings } from './settings';
+import { ExercisePicker } from './ExercisePicker';
+import { choiceName } from './choices';
 
 type CamState = 'starting' | 'ready' | 'denied' | 'unsupported' | 'error';
 const MAX_RECORD_MS = 3 * 60 * 1000;
+/** width of the downscaled frames the object tracker works on */
+const TRACK_W = 192;
+
+interface TrackedObject {
+  tracker: ObjectTracker;
+  analyzer: ObjectAnalyzer;
+  /** free mode: reps come from the object instead of the body */
+  counting: boolean;
+  last: TrackResult | null;
+  fb: ObjectFeedback | null;
+}
+
+const objRep = (r: ObjectRep): RepResult => ({ index: r.index, status: r.status, cue: r.cue, extreme: r.rom, outMs: r.durationMs / 2, backMs: r.durationMs / 2, t: r.t });
+
+function objectSummary(a: ObjectAnalyzer): SetSummary {
+  const s = a.summary();
+  return { exercise: 'free', reps: s.reps, good: s.good, ok: s.ok, bad: s.bad, avgOutMs: null, avgBackMs: null, results: s.results.map(objRep), holdMs: 0 };
+}
+
+/** feedback shown while the reps come from the tracked object */
+function objectFeedback(pose: FormFeedback | null, of: ObjectFeedback): FormFeedback {
+  return { visible: true, view: pose?.view ?? null, status: of.status, cue: of.cue, reps: of.reps, phase: 'rest', ready: of.ready, metric: null, rep: null, lastRep: of.lastRep ? objRep(of.lastRep) : null, trails: [], holdMs: 0 };
+}
+
 const glass = { backgroundColor: 'rgba(11,12,14,0.62)', backdropFilter: 'blur(18px)', WebkitBackdropFilter: 'blur(18px)' } as object;
 
 function pickMime(): string {
@@ -48,10 +91,13 @@ function CircleButton({ icon, onPress, label, testID, active }: { icon: keyof ty
   );
 }
 
-export function LiveView({ initialExercise, workout }: { initialExercise: FormExerciseId; workout?: { sessionId: string; exerciseId: string } }) {
+export function LiveView({ initialItem, workout }: { initialItem: string; workout?: { sessionId: string; exerciseId: string } }) {
   const settings = useFormSettings();
   const insets = useSafeAreaInsets();
-  const [exerciseId, setExerciseId] = useState<FormExerciseId>(initialExercise);
+  /** catalog / custom exercise id or pattern id; the analysis pattern follows from it */
+  const [item, setItem] = useState(initialItem);
+  const exerciseId: FormExerciseId = formIdFor(item);
+  const label = choiceName(item);
   const [facing, setFacing] = useState<'user' | 'environment'>(settings.facing);
   const [cam, setCam] = useState<CamState>('starting');
   const [model, setModel] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -62,28 +108,51 @@ export function LiveView({ initialExercise, workout }: { initialExercise: FormEx
   const [sheet, setSheet] = useState<null | 'exercise' | 'summary'>(null);
   const [summary, setSummary] = useState<SetSummary | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [objUi, setObjUi] = useState<'off' | 'on' | 'lost'>('off');
   const ex = FORM_EXERCISE_MAP[exerciseId];
+  const hold = ex.mode === 'hold';
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const analyzerRef = useRef<FormAnalyzer>(createFormAnalyzer(initialExercise));
+  const analyzerRef = useRef<FormAnalyzer>(createFormAnalyzer(exerciseId));
   const detectorRef = useRef<PoseDetector | null>(null);
   const poseRef = useRef<DetectedPose | null>(null);
   const fbRef = useRef<FormFeedback | null>(null);
+  const poseFbRef = useRef<FormFeedback | null>(null);
+  const objRef = useRef<TrackedObject | null>(null);
+  /** tap on the image (normalized video coordinates), handled in the next frame */
+  const tapRef = useRef<{ x: number; y: number } | null>(null);
+  const grayRef = useRef<{ canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } | null>(null);
+  const fitRef = useRef<Fit | null>(null);
+  const labelRef = useRef(label);
+  labelRef.current = label;
   const voiceRef = useRef(settings.voice);
   /** CSS px at the bottom covered by the controls */
   const reservedRef = useRef(0);
   const lastCueSpoken = useRef(0);
   const rec = useRef<{ recorder: MediaRecorder; canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; chunks: Blob[]; start: number; repsAtStart: number; mime: string } | null>(null);
   voiceRef.current = settings.voice;
+  const exerciseRef = useRef(exerciseId);
+  exerciseRef.current = exerciseId;
+  const holdRef = useRef(hold);
+  holdRef.current = hold;
+  const objUiRef = useRef(objUi);
+  objUiRef.current = objUi;
 
   // analyzer per exercise
   useEffect(() => {
-    analyzerRef.current = createFormAnalyzer(exerciseId);
+    analyzerRef.current = createFormAnalyzer(formIdFor(item));
+    const o = objRef.current;
+    if (o) {
+      o.analyzer = createObjectAnalyzer();
+      o.counting = formIdFor(item) === 'free';
+      o.fb = null;
+    }
     fbRef.current = null;
+    poseFbRef.current = null;
     setFb(null);
     setReps([]);
-  }, [exerciseId]);
+  }, [item]);
 
   // camera
   useEffect(() => {
@@ -155,6 +224,7 @@ export function LiveView({ initialExercise, workout }: { initialExercise: FormEx
   useEffect(() => {
     let raf = 0;
     let lastDetect = 0;
+    let lastTrack = 0;
     let lastUi = 0;
     const tick = () => {
       raf = requestAnimationFrame(tick);
@@ -172,6 +242,54 @@ export function LiveView({ initialExercise, workout }: { initialExercise: FormEx
       const vw = video.videoWidth;
       const vh = video.videoHeight;
       const t = performance.now();
+      let fresh = false;
+      let counted = false;
+
+      // object tracking (bar, dumbbell, plate) on a small grayscale copy of the frame
+      if ((objRef.current || tapRef.current) && t - lastTrack >= 30) {
+        lastTrack = t;
+        const gw = TRACK_W;
+        const gh = Math.round((TRACK_W * vh) / vw);
+        let g = grayRef.current;
+        if (!g || g.canvas.width !== gw || g.canvas.height !== gh) {
+          const c = document.createElement('canvas');
+          c.width = gw;
+          c.height = gh;
+          const cx = c.getContext('2d', { willReadFrequently: true });
+          g = grayRef.current = cx ? { canvas: c, ctx: cx } : null;
+        }
+        if (g) {
+          g.ctx.drawImage(video, 0, 0, gw, gh);
+          const frame = toGray(g.ctx.getImageData(0, 0, gw, gh).data, gw, gh);
+          const tap = tapRef.current;
+          tapRef.current = null;
+          if (tap) {
+            const tracker = new ObjectTracker();
+            if (tracker.start(frame, tap.x * gw, tap.y * gh)) {
+              const prev = objRef.current;
+              prev?.analyzer.resume();
+              objRef.current = { tracker, analyzer: prev?.analyzer ?? createObjectAnalyzer(), counting: prev?.counting ?? exerciseRef.current === 'free', last: null, fb: prev?.fb ?? null };
+              setObjUi('on');
+              navigator.vibrate?.(15);
+            } else setToast('Da ist nichts Klares zum Verfolgen. Tippe direkt auf Hantel oder Scheibe.');
+          }
+          const o = objRef.current;
+          if (o) {
+            const res = o.tracker.update(frame);
+            o.last = res;
+            const of = o.analyzer.update(t, res && !res.lost ? { x: res.x / gw, y: res.y / gh } : null, vw / vh);
+            o.fb = of;
+            const ui = res?.lost ? 'lost' : 'on';
+            if (ui !== objUiRef.current) setObjUi(ui);
+            if (o.counting && of.rep) {
+              onRep(objRep(of.rep));
+              counted = true;
+            }
+            fresh = true;
+          }
+        }
+      }
+
       const detector = detectorRef.current;
       if (detector && t - lastDetect >= 30) {
         lastDetect = t;
@@ -183,22 +301,36 @@ export function LiveView({ initialExercise, workout }: { initialExercise: FormEx
         }
         poseRef.current = pose;
         const f = analyzerRef.current.update({ t, aspect: vw / vh, image: pose?.image ?? [], world: pose?.world ?? null });
-        fbRef.current = f;
-        if (f.rep) onRep(f.rep);
-        if (f.rep || t - lastUi > 80) {
+        poseFbRef.current = f;
+        if (f.rep && !objRef.current?.counting) {
+          onRep(f.rep);
+          counted = true;
+        }
+        fresh = true;
+      }
+      if (fresh) {
+        const o = objRef.current;
+        fbRef.current = o?.counting && o.fb ? objectFeedback(poseFbRef.current, o.fb) : poseFbRef.current;
+        if (counted || t - lastUi > 80) {
           lastUi = t;
-          setFb(f);
+          setFb(fbRef.current);
         }
       }
+
       const f = fbRef.current;
+      const o = objRef.current;
+      const trails = o ? (o.fb?.trail.length ? [o.fb.trail] : []) : (f?.trails ?? []);
+      const marker = o?.last ? { x: o.last.x / TRACK_W, y: o.last.y / Math.round((TRACK_W * vh) / vw), r: (o.tracker.size / 2 + 4) / TRACK_W, lost: o.last.lost } : null;
       const mirror = facing === 'user';
       const ctx = canvas.getContext('2d');
       const areaH = Math.max(h * 0.5, h - reservedRef.current * dpr);
-      if (ctx) drawScene(ctx, video, viewFit(w, areaH, vw, vh), mirror, poseRef.current?.image ?? null, f?.status ?? 'none', f?.trails ?? [], dpr);
+      const fit = viewFit(w, areaH, vw, vh);
+      fitRef.current = fit;
+      if (ctx) drawScene(ctx, video, fit, mirror, poseRef.current?.image ?? null, f?.status ?? 'none', trails, dpr, marker);
       const r = rec.current;
       if (r) {
-        drawScene(r.ctx, video, { dx: 0, dy: 0, dw: r.canvas.width, dh: r.canvas.height }, mirror, poseRef.current?.image ?? null, f?.status ?? 'none', f?.trails ?? [], r.canvas.width / 720);
-        drawHud(r.ctx, FORM_EXERCISE_MAP[analyzerRef.current.exercise.id].label, (f?.reps ?? 0) - r.repsAtStart, f?.status ?? 'none', f?.cue ?? null);
+        drawScene(r.ctx, video, { dx: 0, dy: 0, dw: r.canvas.width, dh: r.canvas.height }, mirror, poseRef.current?.image ?? null, f?.status ?? 'none', trails, r.canvas.width / 720, marker);
+        drawHud(r.ctx, labelRef.current, holdRef.current ? Math.floor((f?.holdMs ?? 0) / 1000) : (f?.reps ?? 0) - r.repsAtStart, f?.status ?? 'none', f?.cue ?? null);
         if (Date.now() - r.start > MAX_RECORD_MS) stopRecording();
       }
     };
@@ -245,8 +377,11 @@ export function LiveView({ initialExercise, workout }: { initialExercise: FormEx
     if (r.recorder.state !== 'inactive') r.recorder.stop();
   }
 
+  /** reps of the current set: from the tracked object in free mode, otherwise from the body */
+  const currentSummary = (): SetSummary => (objRef.current?.counting ? objectSummary(objRef.current.analyzer) : analyzerRef.current.summary());
+
   async function finishRecording(r: NonNullable<typeof rec.current>) {
-    const all = analyzerRef.current.summary().results.slice(r.repsAtStart);
+    const all = currentSummary().results.slice(r.repsAtStart);
     const thumb = document.createElement('canvas');
     const tw = 240;
     thumb.width = tw;
@@ -259,6 +394,7 @@ export function LiveView({ initialExercise, workout }: { initialExercise: FormEx
           id: uuid(),
           createdAt: new Date().toISOString(),
           exercise: analyzerRef.current.exercise.id,
+          label: labelRef.current,
           reps: all.length,
           good: all.filter((x) => x.status === 'good').length,
           ok: all.filter((x) => x.status === 'ok').length,
@@ -285,13 +421,19 @@ export function LiveView({ initialExercise, workout }: { initialExercise: FormEx
 
   const finishSet = () => {
     if (rec.current) stopRecording();
-    setSummary(analyzerRef.current.summary());
+    setSummary(currentSummary());
     setSheet('summary');
   };
 
   const newSet = () => {
     analyzerRef.current.reset();
+    const o = objRef.current;
+    if (o) {
+      o.analyzer = createObjectAnalyzer();
+      o.fb = null;
+    }
     fbRef.current = null;
+    poseFbRef.current = null;
     setFb(null);
     setReps([]);
     setSheet(null);
@@ -309,26 +451,51 @@ export function LiveView({ initialExercise, workout }: { initialExercise: FormEx
     router.back();
   };
 
+  const onImageTap = (e: { clientX: number; clientY: number }) => {
+    const canvas = canvasRef.current;
+    const fit = fitRef.current;
+    if (!canvas || !fit || sheet) return;
+    const rect = canvas.getBoundingClientRect();
+    const k = canvas.width / (rect.width || 1);
+    const px = (e.clientX - rect.left) * k;
+    const py = (e.clientY - rect.top) * k;
+    // the image is drawn mirrored for the front camera
+    const nx = ((facing === 'user' ? canvas.width - px : px) - fit.dx) / fit.dw;
+    const ny = (py - fit.dy) / fit.dh;
+    if (nx < 0 || nx > 1 || ny < 0 || ny > 1) return;
+    tapRef.current = { x: nx, y: ny };
+  };
+
+  const stopTracking = () => {
+    objRef.current = null;
+    tapRef.current = null;
+    setObjUi('off');
+    fbRef.current = poseFbRef.current;
+    setFb(poseFbRef.current);
+  };
+
   const status = fb?.status ?? 'none';
   const color = STATUS_COLORS[status];
-  const ready = cam === 'ready' && model === 'ready';
+  const ready = cam === 'ready' && (model === 'ready' || objUi !== 'off');
   const recSecs = recordingSince ? Math.floor((now - recordingSince) / 1000) : 0;
-  const showSetup = ready && (!fb || !fb.visible || !fb.ready);
+  const freeHint = cam === 'ready' && exerciseId === 'free' && objUi === 'off';
+  const showSetup = ready && !freeHint && (!fb || !fb.visible || !fb.ready);
+  const counter = hold ? Math.floor((fb?.holdMs ?? 0) / 1000) : (fb?.reps ?? 0);
 
   return (
     <View style={{ flex: 1, backgroundColor: '#000', overflow: 'hidden' }} testID="live-screen">
       <video ref={videoRef} playsInline muted autoPlay style={{ position: 'absolute', width: 2, height: 2, opacity: 0, pointerEvents: 'none' }} />
-      <canvas ref={canvasRef} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }} />
+      <canvas ref={canvasRef} onClick={onImageTap} data-testid="live-canvas" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', cursor: 'crosshair' }} />
       <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none', transition: 'box-shadow 220ms ease', boxShadow: ready && fb?.visible ? `inset 0 0 0 3px ${color}cc, inset 0 0 120px ${color}55` : 'none' }} />
 
       {/* top bar */}
       <View style={{ position: 'absolute', top: insets.top + spacing.sm, left: spacing.md, right: spacing.md, gap: spacing.md }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
           <CircleButton icon="close" label="Schließen" testID="live-close" onPress={() => (router.canGoBack() ? router.back() : router.replace('/camera'))} />
-          <Pressable onPress={() => setSheet('exercise')} testID="live-exercise" accessibilityRole="button" accessibilityLabel={`Übung: ${ex.label}`} style={[{ flex: 1, height: 44, borderRadius: 22, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: spacing.md }, glass]}>
-            <Ionicons name={FORM_ICONS[exerciseId]} size={16} color={colors.accent} />
-            <Text variant="bodyMedium" numberOfLines={1}>
-              {ex.label}
+          <Pressable onPress={() => setSheet('exercise')} testID="live-exercise" accessibilityRole="button" accessibilityLabel={`Übung: ${label}`} style={[{ flex: 1, height: 44, borderRadius: 22, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: spacing.md }, glass]}>
+            <Ionicons name={formIcon(exerciseId)} size={16} color={colors.accent} />
+            <Text variant="bodyMedium" numberOfLines={1} style={{ flexShrink: 1 }}>
+              {label}
             </Text>
             <Ionicons name="chevron-down" size={14} color={colors.textSecondary} />
           </Pressable>
@@ -345,7 +512,7 @@ export function LiveView({ initialExercise, workout }: { initialExercise: FormEx
           />
         </View>
 
-        {ready && fb && (
+        {ready && fb && !(freeHint && !fb.visible) && (
           <View style={{ alignItems: 'flex-start', gap: 6 }}>
             <View testID="live-status" accessibilityLabel={`Status: ${STATUS_LABEL_DE[status]}`} style={[{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 6, borderRadius: radius.pill }, glass]}>
               <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: color }} />
@@ -359,6 +526,15 @@ export function LiveView({ initialExercise, workout }: { initialExercise: FormEx
               </Text>
             )}
           </View>
+        )}
+        {objUi !== 'off' && (
+          <Pressable onPress={stopTracking} testID="live-object" accessibilityRole="button" accessibilityLabel="Objektverfolgung beenden" style={[{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 12, paddingRight: 8, paddingVertical: 6, borderRadius: radius.pill }, glass]}>
+            <Ionicons name={objUi === 'lost' ? 'help-circle-outline' : 'locate'} size={16} color={objUi === 'lost' ? colors.warning : colors.accent} />
+            <Text variant="smallMedium" testID="live-object-state">
+              {objUi === 'lost' ? 'Verloren, neu antippen' : 'Objekt wird verfolgt'}
+            </Text>
+            <Ionicons name="close-circle" size={18} color={colors.textSecondary} />
+          </Pressable>
         )}
       </View>
 
@@ -402,7 +578,18 @@ export function LiveView({ initialExercise, workout }: { initialExercise: FormEx
         </View>
       )}
 
-      {showSetup && !sheet && (
+      {freeHint && !sheet && !toast && (
+        <View style={{ position: 'absolute', left: spacing.lg, right: spacing.lg, bottom: insets.bottom + 236, alignItems: 'center' }} pointerEvents="none">
+          <View style={[{ borderRadius: radius.lg, padding: spacing.md, flexDirection: 'row', gap: spacing.sm, alignItems: 'center', maxWidth: 420 }, glass]} testID="live-tap-hint">
+            <Ionicons name="hand-left-outline" size={22} color={colors.accent} />
+            <Text variant="small" style={{ flex: 1 }}>
+              Tippe im Bild auf Stange, Hantel oder Scheibe. Die App verfolgt sie, zählt und bewertet jede Wiederholung.
+            </Text>
+          </View>
+        </View>
+      )}
+
+      {showSetup && !sheet && !toast && (
         <View style={{ position: 'absolute', left: spacing.lg, right: spacing.lg, bottom: insets.bottom + 236, alignItems: 'center' }} pointerEvents="none">
           <View style={[{ borderRadius: radius.lg, padding: spacing.md, flexDirection: 'row', gap: spacing.sm, alignItems: 'center', maxWidth: 420 }, glass]} testID="live-setup">
             <Ionicons name="phone-portrait-outline" size={22} color={colors.accent} />
@@ -437,10 +624,10 @@ export function LiveView({ initialExercise, workout }: { initialExercise: FormEx
           </View>
           <View style={{ alignItems: 'center' }}>
             <Text testID="live-reps" style={{ fontFamily: 'Inter_800ExtraBold', fontSize: 64, lineHeight: 68, letterSpacing: -2, color: colors.text, fontVariant: ['tabular-nums'] }}>
-              {fb?.reps ?? 0}
+              {counter}
             </Text>
             <Text variant="caption" tone="secondary">
-              Wiederholungen
+              {hold ? 'Sekunden gehalten' : 'Wiederholungen'}
             </Text>
           </View>
           <View style={{ flex: 1, alignItems: 'flex-end' }}>
@@ -472,35 +659,24 @@ export function LiveView({ initialExercise, workout }: { initialExercise: FormEx
                 <Text variant="h2" style={{ marginBottom: spacing.md }}>
                   Übung wählen
                 </Text>
-                <ScrollView contentContainerStyle={{ gap: spacing.sm }}>
-                  {FORM_EXERCISES.map((e) => (
-                    <Pressable
-                      key={e.id}
-                      testID={`live-pick-${e.id}`}
-                      onPress={() => {
-                        setExerciseId(e.id);
-                        saveFormSettings({ exercise: e.id });
-                        setSheet(null);
-                      }}
-                      style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, borderRadius: radius.lg, backgroundColor: e.id === exerciseId ? colors.accentSoft : colors.surface }}
-                    >
-                      <Ionicons name={FORM_ICONS[e.id]} size={20} color={e.id === exerciseId ? colors.accent : colors.textSecondary} />
-                      <Text variant="bodyMedium" style={{ flex: 1 }}>
-                        {e.label}
-                      </Text>
-                      <Text variant="small" tone="secondary">
-                        {VIEW_LABEL[e.recommended]}
-                      </Text>
-                    </Pressable>
-                  ))}
+                <ScrollView keyboardShouldPersistTaps="handled">
+                  <ExercisePicker
+                    selected={item}
+                    testPrefix="live-pick-"
+                    onPick={(id) => {
+                      setItem(id);
+                      saveFormSettings({ exercise: id });
+                      setSheet(null);
+                    }}
+                  />
                 </ScrollView>
               </>
             ) : summary ? (
               <View testID="summary-sheet" style={{ gap: spacing.md }}>
-                <Text variant="h2">{ex.label}</Text>
+                <Text variant="h2">{label}</Text>
                 <View style={{ flexDirection: 'row', gap: spacing.sm }}>
                   {[
-                    ['Wiederholungen', summary.reps, colors.text],
+                    hold ? ['Sekunden', Math.floor(summary.holdMs / 1000), colors.text] : ['Wiederholungen', summary.reps, colors.text],
                     ['Sauber', summary.good, STATUS_COLORS.good],
                     ['Okay', summary.ok, STATUS_COLORS.ok],
                     ['Korrigieren', summary.bad, STATUS_COLORS.bad],
@@ -530,7 +706,8 @@ export function LiveView({ initialExercise, workout }: { initialExercise: FormEx
                     ))}
                   </View>
                 )}
-                {workout && summary.reps > 0 && <Button title={`${summary.reps} Wdh. als Satz eintragen`} icon="add-circle-outline" onPress={() => applyToWorkout(summary.reps)} testID="summary-apply" />}
+                {workout && hold && summary.holdMs >= 1000 && <Button title={`${Math.floor(summary.holdMs / 1000)} Sek. als Satz eintragen`} icon="add-circle-outline" onPress={() => applyToWorkout(Math.floor(summary.holdMs / 1000))} testID="summary-apply" />}
+                {workout && !hold && summary.reps > 0 && <Button title={`${summary.reps} Wdh. als Satz eintragen`} icon="add-circle-outline" onPress={() => applyToWorkout(summary.reps)} testID="summary-apply" />}
                 <Button title="Nächster Satz" icon="refresh" variant={workout ? 'secondary' : 'primary'} onPress={newSet} testID="summary-next" />
                 <Button title="Fertig" variant="ghost" onPress={() => (router.canGoBack() ? router.back() : router.replace('/camera'))} testID="summary-done" />
               </View>

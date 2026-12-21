@@ -1,7 +1,7 @@
 import { Image, Pressable, ScrollView, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { FORM_EXERCISE_MAP, FORM_EXERCISES, type FormExerciseId } from '@gymolingo/core';
+import { FORM_EXERCISE_MAP } from '@gymolingo/core';
 import { Screen, Row, Section } from '@/ui/Screen';
 import { Text } from '@/ui/Text';
 import { Card } from '@/ui/Card';
@@ -9,12 +9,14 @@ import { Button, IconButton } from '@/ui/Button';
 import { Segmented } from '@/ui/Chip';
 import { ToggleRow } from '@/ui/Toggle';
 import { colors, radius, spacing } from '@/ui/theme';
-import { FORM_ICONS, MAX_RECORDINGS_LIMIT, saveFormSettings, STATUS_COLORS, useFormSettings, VIEW_LABEL } from '@/features/formcheck/settings';
+import { MAX_RECORDINGS_LIMIT, saveFormSettings, STATUS_COLORS, useFormSettings, VIEW_LABEL } from '@/features/formcheck/settings';
+import { ExercisePicker } from '@/features/formcheck/ExercisePicker';
+import { choiceName } from '@/features/formcheck/choices';
 import { recordingsSupported, trimRecordings, useRecordings } from '@/features/formcheck/recordings';
 
-const open = (id: FormExerciseId) => {
+const open = (id: string) => {
   saveFormSettings({ exercise: id });
-  router.push(`/camera/live?exercise=${id}`);
+  router.push(`/camera/live?item=${encodeURIComponent(id)}`);
 };
 
 /** Camera tab: start the form check, pick an exercise, local recordings and settings. */
@@ -35,9 +37,11 @@ export default function CameraTab() {
             <Ionicons name="scan" size={28} color={colors.accent} />
           </View>
           <View style={{ flex: 1, gap: 4 }}>
-            <Text variant="h2">{FORM_EXERCISE_MAP[s.exercise].label}</Text>
+            <Text variant="h2" testID="camera-current">
+              {choiceName(s.item)}
+            </Text>
             <Text variant="small" tone="secondary">
-              Handy aufstellen, {VIEW_LABEL[FORM_EXERCISE_MAP[s.exercise].recommended].toLowerCase()} filmen, loslegen.
+              {s.exercise === 'free' ? 'Handy aufstellen, Stange oder Hantel im Bild antippen, loslegen.' : `Handy aufstellen, ${VIEW_LABEL[FORM_EXERCISE_MAP[s.exercise].recommended].toLowerCase()} filmen, loslegen.`}
             </Text>
           </View>
         </Row>
@@ -49,32 +53,11 @@ export default function CameraTab() {
             </View>
           ))}
         </Row>
-        <Button title="Kamera starten" icon="videocam" style={{ marginTop: spacing.lg }} onPress={() => open(s.exercise)} testID="camera-start" />
+        <Button title="Kamera starten" icon="videocam" style={{ marginTop: spacing.lg }} onPress={() => open(s.item)} testID="camera-start" />
       </Card>
 
-      <Section title="Übungen">
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
-          {FORM_EXERCISES.map((e) => (
-            <Pressable
-              key={e.id}
-              onPress={() => open(e.id)}
-              testID={`camera-ex-${e.id}`}
-              accessibilityRole="button"
-              accessibilityLabel={e.label}
-              style={({ pressed }) => ({ width: '48.5%', flexGrow: 1, padding: spacing.md, gap: spacing.sm, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: 1, borderColor: e.id === s.exercise ? 'rgba(198,244,50,0.35)' : colors.border, opacity: pressed ? 0.8 : 1 })}
-            >
-              <Ionicons name={FORM_ICONS[e.id]} size={20} color={e.id === s.exercise ? colors.accent : colors.textSecondary} />
-              <View>
-                <Text variant="bodyMedium" numberOfLines={1}>
-                  {e.label}
-                </Text>
-                <Text variant="small" tone="secondary">
-                  {e.id === 'free' ? 'Nur zählen' : `${VIEW_LABEL[e.recommended]} filmen`}
-                </Text>
-              </View>
-            </Pressable>
-          ))}
-        </View>
+      <Section title="Übung wählen">
+        <ExercisePicker selected={s.item} onPick={open} testPrefix="camera-ex-" collapseAll />
       </Section>
 
       {recordingsSupported && (
@@ -93,7 +76,7 @@ export default function CameraTab() {
           ) : (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
               {items.map((r) => (
-                <Pressable key={r.id} onPress={() => router.push(`/camera/recording/${r.id}`)} testID="camera-recording" accessibilityLabel={`Aufnahme ${FORM_EXERCISE_MAP[r.exercise]?.label ?? ''}`} style={{ width: 150, borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }}>
+                <Pressable key={r.id} onPress={() => router.push(`/camera/recording/${r.id}`)} testID="camera-recording" accessibilityLabel={`Aufnahme ${r.label ?? FORM_EXERCISE_MAP[r.exercise]?.label ?? ''}`} style={{ width: 150, borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }}>
                   <View>
                     <Image source={{ uri: r.thumb }} style={{ width: 150, height: 200, backgroundColor: '#000' }} resizeMode="cover" />
                     <View style={{ position: 'absolute', right: 8, top: 8, width: 28, height: 28, borderRadius: 14, backgroundColor: 'rgba(11,12,14,0.7)', alignItems: 'center', justifyContent: 'center' }}>
@@ -102,7 +85,7 @@ export default function CameraTab() {
                   </View>
                   <View style={{ padding: spacing.sm, gap: 4 }}>
                     <Text variant="smallMedium" numberOfLines={1}>
-                      {FORM_EXERCISE_MAP[r.exercise]?.label ?? 'Aufnahme'}
+                      {r.label ?? FORM_EXERCISE_MAP[r.exercise]?.label ?? 'Aufnahme'}
                     </Text>
                     <Row gap={4}>
                       <Text variant="small" tone="secondary">

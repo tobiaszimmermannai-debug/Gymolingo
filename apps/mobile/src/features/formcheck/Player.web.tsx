@@ -55,7 +55,7 @@ export function RecordingPlayer({ id }: { id: string }) {
   };
 
   return (
-    <Screen title={meta ? FORM_EXERCISE_MAP[meta.exercise]?.label ?? 'Aufnahme' : 'Aufnahme'} subtitle={meta ? new Date(meta.createdAt).toLocaleString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : undefined} back testID="recording-screen">
+    <Screen title={meta ? meta.label ?? FORM_EXERCISE_MAP[meta.exercise]?.label ?? 'Aufnahme' : 'Aufnahme'} subtitle={meta ? new Date(meta.createdAt).toLocaleString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : undefined} back testID="recording-screen">
       {meta === undefined ? (
         <ActivityIndicator color={colors.accent} />
       ) : !meta || !url ? (

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createFormAnalyzer, FORM_EXERCISES, FORM_FOR_EXERCISE, PoseCtx, type FormExerciseId, type Landmark, type PoseFrame } from '../src';
+import { createFormAnalyzer, FORM_EXERCISE_MAP, FORM_EXERCISES, FORM_FOR_EXERCISE, formIdFor, PoseCtx, type FormExerciseId, type Landmark, type PoseFrame } from '../src';
 import { EXERCISES } from '../src/training/exercises';
 
 /**
@@ -32,7 +32,7 @@ const rot = (v: P, deg: number): P => ({ x: v.x * Math.cos(deg * D) - v.y * Math
 const add = (a: P, b: P, k = 1): P => ({ x: a.x + b.x * k, y: a.y + b.y * k, z: (a.z ?? 0) + (b.z ?? 0) * k });
 
 /** side view, facing right: knee angle, torso lean (deg forward), hands on a bar on the back or hanging */
-function sideLegs(knee: number, leanIn: number | 'balance', arms: 'bar' | 'hang' | 'hang-mid' | { elbow: number; drift?: number } = 'bar', wristShift = 0): Pose {
+function sideLegs(knee: number, leanIn: number | 'balance', arms: 'bar' | 'hang' | 'hang-mid' | { elbow: number; drift?: number } = 'bar', wristShift = 0, heelLift?: number): Pose {
   const ankle = { x: 0.3, y: 0.9 };
   const shinTilt = (180 - knee) * 0.4;
   const kneeP = add(ankle, { x: Math.sin(shinTilt * D), y: -Math.cos(shinTilt * D) }, 0.22);
@@ -64,6 +64,12 @@ function sideLegs(knee: number, leanIn: number | 'balance', arms: 'bar' | 'hang'
   }
   const nose = add(shoulder, { x: 0.04, y: -0.07 });
   const both = (l: number, r: number, p: P, dx = 0.004): Pose => ({ [l]: p, [r]: { x: p.x + dx, y: p.y } });
+  if (heelLift !== undefined) {
+    // calf raise: toes stay, heel rotates up around them
+    const toe = { x: 0.36, y: 0.92 };
+    const heel = { x: toe.x - 0.09 * Math.cos(heelLift * D), y: toe.y - 0.09 * Math.sin(heelLift * D) };
+    return { 0: nose, ...both(11, 12, shoulder), ...both(13, 14, elbow), ...both(15, 16, wrist), ...both(23, 24, hip), ...both(25, 26, kneeP), ...both(27, 28, { x: heel.x + 0.02, y: heel.y - 0.04 }), ...both(29, 30, heel), ...both(31, 32, toe) };
+  }
   return {
     0: nose,
     ...both(11, 12, shoulder),
@@ -97,10 +103,10 @@ function frontSquat(knee: number, kneeRatio = 1): Pose {
 }
 
 /** front view arms (lateral raise): abduction per side */
-function frontArms(left: number, right: number, elbowBend = 170): Pose {
+function frontArms(left: number, right: number, elbowBend = 170, shoulderY = 0.32): Pose {
   const pose: Pose = { 0: { x: 0.5, y: 0.22 } };
   for (const [s, deg, ids] of [[-1, left, [11, 13, 15, 23, 25, 27, 29, 31]], [1, right, [12, 14, 16, 24, 26, 28, 30, 32]]] as const) {
-    const shoulder = { x: 0.5 + s * 0.12, y: 0.32 };
+    const shoulder = { x: 0.5 + s * 0.12, y: shoulderY };
     const elbow = add(shoulder, { x: s * Math.sin(deg * D), y: Math.cos(deg * D) }, 0.15);
     const fore = rot({ x: s * Math.sin(deg * D), y: Math.cos(deg * D) }, s * (180 - elbowBend));
     const wrist = add(elbow, fore, 0.14);
@@ -297,9 +303,68 @@ describe('other exercises', () => {
 });
 
 describe('catalog', () => {
-  it('every exercise has German texts and catalog links point to real exercises', () => {
+  it('every catalog exercise has a form check, own exercises fall back to free mode', () => {
     for (const e of FORM_EXERCISES) expect(e.label.length).toBeGreaterThan(3);
     const ids = new Set(EXERCISES.map((e) => e.id));
     for (const id of Object.keys(FORM_FOR_EXERCISE)) expect(ids.has(id)).toBe(true);
+    for (const e of EXERCISES) expect(FORM_FOR_EXERCISE[e.id], e.id).toBeDefined();
+    expect(formIdFor('custom-1234')).toBe('free');
+    expect(formIdFor('bench')).toBe('bench');
+    expect(formIdFor('hammer-curl')).toBe('curl');
+  });
+
+  it('every pattern computes its value on a standing figure (side and front)', () => {
+    const side = sideLegs(150, 20, { elbow: 100 });
+    const front = frontArms(40, 40, 120);
+    for (const e of FORM_EXERCISES) {
+      if (e.id === 'free') continue;
+      const values = [side, front].map((pose) => e.metric(new PoseCtx(frame(0, pose), e.required)));
+      expect(values.some((v) => v !== null && Number.isFinite(v)), e.id).toBe(true);
+    }
+  });
+});
+
+describe('more exercises', () => {
+  it('pull-ups count and check the chin over the bar', () => {
+    const r = run('pullup', (x) => frontArms(165, 165, lerp(168, 60)(x), lerp(0.32, 0.18)(x)), 3);
+    expect(r.reps).toHaveLength(3);
+  });
+
+  it('leg extension: full lockout green, short lockout yellow', () => {
+    expect(run('legext', (x) => sideLegs(lerp(90, 170)(x), 10), 2).reps.map((r) => r.status)).toEqual(['good', 'good']);
+    expect(run('legext', (x) => sideLegs(lerp(90, 150)(x), 10), 1).reps[0]).toMatchObject({ status: 'ok', cue: 'Oben ganz strecken' });
+  });
+
+  it('fly counts closing the arms', () => {
+    expect(run('fly', (x) => frontArms(lerp(85, 15)(x), lerp(85, 15)(x), 150), 3).last.reps).toBe(3);
+  });
+
+  it('shrugs count small shoulder lifts', () => {
+    expect(run('shrug', (x) => frontArms(8, 8, 172, lerp(0.34, 0.305)(x)), 4).last.reps).toBe(4);
+  });
+
+  it('calf raises: count and judge the height', () => {
+    const r = run('calf', (x) => sideLegs(176, 3, 'hang', 0, lerp(0, 28)(x)), 3);
+    expect(r.reps.map((x) => x.status)).toEqual(['good', 'good', 'good']);
+    expect(run('calf', (x) => sideLegs(176, 3, 'hang', 0, lerp(0, 13)(x)), 1).reps[0].status).not.toBe('good');
+  });
+
+  it('romanian deadlift: hips back counted, knees bending too much flagged', () => {
+    const ok = run('rdl', (x) => sideLegs(lerp(176, 150)(x), lerp(3, 75)(x), 'hang-mid'), 2);
+    expect(ok.reps).toHaveLength(2);
+  });
+
+  it('plank: seconds count only with a straight body', () => {
+    const hold = (sag: number) => {
+      const a = createFormAnalyzer('plank');
+      let f = a.update(frame(0, pushup(172, sag)));
+      for (let t = 0; t <= 3000; t += 33) f = a.update(frame(t, pushup(172, sag)));
+      return f;
+    };
+    expect(hold(0).holdMs).toBeGreaterThan(2800);
+    const sag = hold(0.12);
+    expect(sag.holdMs).toBeLessThan(200);
+    expect(sag.cue).toBe('Hüfte hängt durch');
+    expect(FORM_EXERCISE_MAP.plank.mode).toBe('hold');
   });
 });

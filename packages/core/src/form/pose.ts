@@ -23,13 +23,13 @@ export interface PoseFrame {
 }
 
 export type Side = 'left' | 'right';
-export type Joint = 'shoulder' | 'elbow' | 'wrist' | 'hip' | 'knee' | 'ankle' | 'heel' | 'foot';
+export type Joint = 'shoulder' | 'elbow' | 'wrist' | 'index' | 'hip' | 'knee' | 'ankle' | 'heel' | 'foot';
 export type View = 'side' | 'front' | 'diagonal';
 
 /** MediaPipe Pose landmark indices */
 export const POSE_INDEX: Record<Side, Record<Joint, number>> = {
-  left: { shoulder: 11, elbow: 13, wrist: 15, hip: 23, knee: 25, ankle: 27, heel: 29, foot: 31 },
-  right: { shoulder: 12, elbow: 14, wrist: 16, hip: 24, knee: 26, ankle: 28, heel: 30, foot: 32 },
+  left: { shoulder: 11, elbow: 13, wrist: 15, index: 19, hip: 23, knee: 25, ankle: 27, heel: 29, foot: 31 },
+  right: { shoulder: 12, elbow: 14, wrist: 16, index: 20, hip: 24, knee: 26, ankle: 28, heel: 30, foot: 32 },
 };
 export const NOSE_INDEX = 0;
 
@@ -147,6 +147,24 @@ export class PoseCtx {
   get leanSigned(): number {
     const v = vsub(this.mid('shoulder'), this.mid('hip'));
     return Math.sign(v.x * this.facing || 1) * this.lean;
+  }
+
+  /** nose (image) */
+  nose(): Vec {
+    return this.point(NOSE_INDEX, false);
+  }
+
+  /** 3D angle between both upper arms (fly / reverse fly), view independent */
+  get armSpread(): number {
+    const l = vsub(this.world('left', 'elbow'), this.world('left', 'shoulder'));
+    const r = vsub(this.world('right', 'elbow'), this.world('right', 'shoulder'));
+    return vecAngle(l, r);
+  }
+
+  /** angle between the upper arm and the torso (elbow drift), 3D */
+  upperArmToTorso(side: Side): number {
+    const sh = this.world(side, 'shoulder');
+    return vecAngle(vsub(this.world(side, 'elbow'), sh), vsub(this.world(side, 'hip'), sh));
   }
 
   /** horizontal distance between two image points in torso lengths */

@@ -12,7 +12,46 @@
 import { vecAngle, vsub, type Joint, type PoseCtx, type View } from './pose';
 
 export type FormStatus = 'good' | 'ok' | 'bad';
-export type FormExerciseId = 'squat' | 'deadlift' | 'bench' | 'ohp' | 'curl' | 'lateral' | 'pushup' | 'lunge' | 'row' | 'free';
+export type FormExerciseId =
+  | 'squat'
+  | 'deadlift'
+  | 'bench'
+  | 'ohp'
+  | 'curl'
+  | 'lateral'
+  | 'pushup'
+  | 'lunge'
+  | 'row'
+  | 'legpress'
+  | 'rdl'
+  | 'hipthrust'
+  | 'kbswing'
+  | 'backext'
+  | 'dips'
+  | 'pullup'
+  | 'pulldown'
+  | 'straightarm'
+  | 'chestpress'
+  | 'seatedrow'
+  | 'fly'
+  | 'reversefly'
+  | 'shrug'
+  | 'tricepsdown'
+  | 'tricepsoverhead'
+  | 'skullcrusher'
+  | 'preacher'
+  | 'wristcurl'
+  | 'legext'
+  | 'legcurl'
+  | 'abduction'
+  | 'adduction'
+  | 'calf'
+  | 'crunch'
+  | 'legraise'
+  | 'abwheel'
+  | 'plank'
+  | 'facepull'
+  | 'free';
 
 export interface RuleResult {
   status: FormStatus;
@@ -27,6 +66,8 @@ export interface RuleCtx {
   rest: number;
   /** torso lean (signed) when the rep started */
   startLean: number;
+  /** pose at the start position (null until learned) */
+  start: PoseCtx | null;
 }
 
 export interface FormRule {
@@ -57,6 +98,12 @@ export interface FormExercise {
   rules: FormRule[];
   /** what the wrist trail shows */
   path?: 'bar' | 'dumbbells';
+  /** reps (default) or holding a position for time (plank) */
+  mode?: 'reps' | 'hold';
+  /** band in metric units that counts as holding still (default 6°) */
+  stableTol?: number;
+  /** hold mode: is the body in the hold position at all */
+  inPosition?: (p: PoseCtx) => boolean;
 }
 
 /** good ≤ a < ok ≤ b < bad (or reversed when higher is better) */
@@ -89,6 +136,13 @@ const swingRule = (id: string, okDeg: number, badDeg: number, cue: string): Form
   views: ['side', 'diagonal'],
   check: (c) => grade(Math.abs(c.pose.leanSigned - c.startLean), okDeg, badDeg, { ok: cue, bad: cue }),
 });
+
+/** rule at the turnaround / when back at the start, graded on the rep value */
+const extreme = (g: (m: number) => RuleResult, views?: View[]): FormRule => ({ id: 'extreme', when: 'extreme', views, check: ({ metric }) => g(metric) });
+const end = (g: (m: number) => RuleResult, views?: View[]): FormRule => ({ id: 'end', when: 'end', views, check: ({ metric }) => g(metric) });
+const frame = (check: FormRule['check'], views?: View[]): FormRule => ({ id: 'frame', when: 'frame', views, check });
+/** knee distance in % of the hip width (front view) */
+const kneeSpread = (p: PoseCtx) => (Math.abs(p.img('left', 'knee').x - p.img('right', 'knee').x) / (Math.abs(p.img('left', 'hip').x - p.img('right', 'hip').x) || 1e-6)) * 100;
 
 export const FORM_EXERCISES: FormExercise[] = [
   {
@@ -407,13 +461,507 @@ export const FORM_EXERCISES: FormExercise[] = [
       swingRule('swing', 8, 15, 'Oberkörper ruhig halten'),
     ],
   },
+  // ---------- legs on machines and hinges
+  {
+    id: 'legpress',
+    label: 'Beinpresse',
+    equipment: 'any',
+    recommended: 'side',
+    views: ['side', 'diagonal'],
+    setup: 'Seitlich filmen, Hüfte, Knie und Füße im Bild.',
+    direction: 'down',
+    minRom: 30,
+    required: ['hip', 'knee', 'ankle'],
+    metric: (p) => p.angle(p.side, 'hip', 'knee', 'ankle'),
+    rules: [
+      extreme((m) => grade(m, 95, 112, { ok: 'Tiefer, Knie Richtung Brust', bad: 'Zu kurz, tiefer gehen' })),
+      end((m) => (m > 176 ? { status: 'ok', cue: 'Knie oben nicht ganz durchdrücken' } : { status: 'good' })),
+    ],
+  },
+  {
+    id: 'rdl',
+    label: 'Rumänisches Kreuzheben',
+    equipment: 'barbell',
+    recommended: 'side',
+    views: ['side', 'diagonal'],
+    setup: 'Seitlich filmen, Hantel, Hüfte und Füße im Bild.',
+    direction: 'down',
+    minRom: 35,
+    required: ['shoulder', 'hip', 'knee', 'ankle', 'wrist'],
+    metric: (p) => p.angle(p.side, 'shoulder', 'hip', 'knee'),
+    path: 'bar',
+    rules: [
+      extreme((m) => grade(m, 112, 132, { ok: 'Hüfte weiter nach hinten schieben', bad: 'Tiefer, Hüfte nach hinten' })),
+      end((m) => grade(m, 160, 148, { ok: 'Oben Hüfte ganz strecken', bad: 'Oben komplett aufrichten' }, true)),
+      frame(({ pose }) => grade(pose.angle(pose.side, 'hip', 'knee', 'ankle'), 140, 122, { ok: 'Knie nur leicht beugen', bad: 'Nicht in die Hocke gehen' }, true), ['side', 'diagonal']),
+      frame(({ pose }) => grade(pose.dx(pose.img(pose.side, 'wrist'), pose.img(pose.side, 'knee')), 0.22, 0.32, { ok: 'Hantel nah an den Beinen', bad: 'Hantel nah an den Beinen führen' }), ['side']),
+    ],
+  },
+  {
+    id: 'hipthrust',
+    label: 'Hip Thrust',
+    equipment: 'barbell',
+    recommended: 'side',
+    views: ['side', 'diagonal'],
+    setup: 'Seitlich auf Bankhöhe filmen, Schultern bis Füße im Bild.',
+    direction: 'up',
+    minRom: 30,
+    required: ['shoulder', 'hip', 'knee', 'ankle'],
+    metric: (p) => p.angle(p.side, 'shoulder', 'hip', 'knee'),
+    path: 'bar',
+    rules: [
+      extreme((m) => grade(m, 166, 152, { ok: 'Hüfte ganz hochdrücken', bad: 'Hüfte oben komplett strecken' }, true)),
+      { id: 'shin', when: 'extreme', views: ['side', 'diagonal'], check: ({ pose }) => { const k = pose.angle(pose.side, 'hip', 'knee', 'ankle'); return k >= 70 && k <= 110 ? { status: 'good' } : { status: 'ok', cue: 'Füße so stellen, dass die Knie oben 90 Grad haben' }; } },
+    ],
+  },
+  {
+    id: 'kbswing',
+    label: 'Kettlebell Swing',
+    equipment: 'any',
+    recommended: 'side',
+    views: ['side', 'diagonal'],
+    setup: 'Seitlich filmen, ganzer Körper und Kettlebell im Bild.',
+    direction: 'up',
+    minRom: 40,
+    required: ['shoulder', 'hip', 'knee', 'wrist'],
+    metric: (p) => p.angle(p.side, 'shoulder', 'hip', 'knee'),
+    path: 'bar',
+    rules: [
+      extreme((m) => grade(m, 165, 154, { ok: 'Hüfte vorne ganz strecken', bad: 'Hüfte kraftvoll strecken' }, true)),
+      { id: 'height', when: 'extreme', check: ({ pose }) => (pose.img(pose.side, 'wrist').y <= pose.img(pose.side, 'shoulder').y + 0.35 * pose.torsoLen ? { status: 'good' } : { status: 'ok', cue: 'Kettlebell auf Brusthöhe schwingen' }) },
+      frame(({ pose }) => grade(pose.angle(pose.side, 'hip', 'knee', 'ankle'), 122, 100, { ok: 'Mehr Hüfte, weniger Kniebeuge', bad: 'Nicht in die Hocke, aus der Hüfte schwingen' }, true), ['side', 'diagonal']),
+    ],
+  },
+  {
+    id: 'backext',
+    label: 'Hyperextension',
+    equipment: 'bodyweight',
+    recommended: 'side',
+    views: ['side', 'diagonal'],
+    setup: 'Seitlich filmen, Oberkörper und Beine im Bild.',
+    direction: 'up',
+    minRom: 35,
+    required: ['shoulder', 'hip', 'knee'],
+    metric: (p) => p.angle(p.side, 'shoulder', 'hip', 'knee'),
+    rules: [extreme((m) => grade(m, 158, 145, { ok: 'Oben bis zur Geraden kommen', bad: 'Höher, bis der Körper gerade ist' }, true))],
+  },
+  // ---------- upper body
+  {
+    id: 'dips',
+    label: 'Dips',
+    equipment: 'bodyweight',
+    recommended: 'side',
+    views: ['side', 'diagonal', 'front'],
+    setup: 'Seitlich filmen, Oberkörper und Arme im Bild.',
+    direction: 'down',
+    minRom: 40,
+    required: ['shoulder', 'elbow', 'wrist'],
+    metric: elbowAngle,
+    rules: [
+      extreme((m) => grade(m, 95, 110, { ok: 'Tiefer, Oberarme parallel zum Boden', bad: 'Zu kurz, tiefer gehen' })),
+      end((m) => grade(m, 155, 140, { ok: 'Oben ganz strecken', bad: 'Arme oben strecken' }, true)),
+      swingRule('swing', 12, 22, 'Kontrolliert, nicht schwingen'),
+    ],
+  },
+  {
+    id: 'pullup',
+    label: 'Klimmzug',
+    equipment: 'bodyweight',
+    recommended: 'front',
+    views: ['front', 'side', 'diagonal'],
+    setup: 'Von vorne oder seitlich filmen, Stange und Oberkörper im Bild.',
+    direction: 'down',
+    minRom: 50,
+    required: ['shoulder', 'elbow', 'wrist'],
+    metric: elbowAngle,
+    path: 'bar',
+    rules: [
+      extreme((m) => grade(m, 82, 100, { ok: 'Höher ziehen', bad: 'Zu kurz, höher ziehen' })),
+      { id: 'chin', when: 'extreme', check: ({ pose }) => (pose.nose().y <= Math.min(pose.img('left', 'wrist').y, pose.img('right', 'wrist').y) + 0.06 * pose.torsoLen ? { status: 'good' } : { status: 'ok', cue: 'Kinn über die Stange' }) },
+      end((m) => grade(m, 150, 135, { ok: 'Unten ganz strecken', bad: 'Unten Arme strecken' }, true)),
+      swingRule('swing', 12, 22, 'Nicht schwingen'),
+    ],
+  },
+  {
+    id: 'pulldown',
+    label: 'Latzug',
+    equipment: 'any',
+    recommended: 'side',
+    views: ['side', 'diagonal', 'front'],
+    setup: 'Seitlich filmen, Oberkörper und Arme im Bild.',
+    direction: 'down',
+    minRom: 50,
+    required: ['shoulder', 'elbow', 'wrist', 'hip'],
+    metric: elbowAngle,
+    path: 'bar',
+    rules: [
+      extreme((m) => grade(m, 85, 105, { ok: 'Stange bis zur Brust ziehen', bad: 'Weiter runterziehen' })),
+      end((m) => grade(m, 150, 135, { ok: 'Oben ganz strecken', bad: 'Arme oben strecken' }, true)),
+      frame(({ pose }) => grade(pose.lean, 30, 40, { ok: 'Weniger zurücklehnen', bad: 'Nicht so weit zurücklehnen' }), ['side']),
+    ],
+  },
+  {
+    id: 'straightarm',
+    label: 'Überzüge am Kabel',
+    equipment: 'any',
+    recommended: 'side',
+    views: ['side', 'diagonal'],
+    setup: 'Seitlich filmen, Arme und Oberkörper im Bild.',
+    direction: 'down',
+    minRom: 50,
+    required: ['shoulder', 'elbow', 'wrist', 'hip'],
+    metric: (p) => p.angle(p.side, 'hip', 'shoulder', 'wrist'),
+    rules: [
+      extreme((m) => grade(m, 38, 58, { ok: 'Bis zu den Oberschenkeln ziehen', bad: 'Weiter nach unten ziehen' })),
+      frame(({ pose }) => grade(pose.angle(pose.side, 'shoulder', 'elbow', 'wrist'), 145, 125, { ok: 'Arme fast gestreckt lassen', bad: 'Arme nicht beugen' }, true)),
+    ],
+  },
+  {
+    id: 'chestpress',
+    label: 'Brustpresse',
+    equipment: 'any',
+    recommended: 'side',
+    views: ['side', 'diagonal'],
+    setup: 'Seitlich filmen, Arme und Oberkörper im Bild.',
+    direction: 'down',
+    minRom: 40,
+    required: ['shoulder', 'elbow', 'wrist'],
+    metric: (p) => p.angle(p.side, 'shoulder', 'elbow', 'wrist'),
+    rules: [
+      extreme((m) => grade(m, 95, 112, { ok: 'Weiter zurück bis zur Brust', bad: 'Zu kurz, weiter zurück' })),
+      end((m) => grade(m, 155, 140, { ok: 'Vorne Arme strecken', bad: 'Arme vorne strecken' }, true)),
+    ],
+  },
+  {
+    id: 'seatedrow',
+    label: 'Rudern sitzend',
+    equipment: 'any',
+    recommended: 'side',
+    views: ['side', 'diagonal'],
+    setup: 'Seitlich filmen, Oberkörper und Arme im Bild.',
+    direction: 'down',
+    minRom: 40,
+    required: ['shoulder', 'elbow', 'wrist', 'hip'],
+    metric: elbowMin,
+    path: 'bar',
+    rules: [
+      extreme((m) => grade(m, 95, 112, { ok: 'Griff bis zum Bauch ziehen', bad: 'Weiter zum Körper ziehen' })),
+      end((m) => grade(m, 145, 130, { ok: 'Vorne Arme strecken', bad: 'Arme vorne ganz strecken' }, true)),
+      swingRule('swing', 10, 18, 'Oberkörper ruhig halten'),
+    ],
+  },
+  {
+    id: 'fly',
+    label: 'Fliegende',
+    equipment: 'any',
+    recommended: 'front',
+    views: ['front', 'diagonal', 'side'],
+    setup: 'Von vorne oder schräg filmen, beide Arme im Bild.',
+    direction: 'down',
+    minRom: 40,
+    required: ['shoulder', 'elbow'],
+    metric: (p) => p.armSpread,
+    path: 'dumbbells',
+    rules: [
+      extreme((m) => grade(m, 50, 75, { ok: 'Hände weiter zusammenführen', bad: 'Arme ganz zusammenführen' })),
+      frame(({ pose }) => grade(avg2(pose.angles('shoulder', 'elbow', 'wrist')), 128, 108, { ok: 'Ellbogen nur leicht beugen', bad: 'Arme nicht so stark beugen' }, true)),
+    ],
+  },
+  {
+    id: 'reversefly',
+    label: 'Reverse Fly',
+    equipment: 'any',
+    recommended: 'front',
+    views: ['front', 'diagonal', 'side'],
+    setup: 'Von vorne oder hinten filmen, beide Arme im Bild.',
+    direction: 'up',
+    minRom: 40,
+    required: ['shoulder', 'elbow'],
+    metric: (p) => p.armSpread,
+    path: 'dumbbells',
+    rules: [
+      extreme((m) => grade(m, 140, 115, { ok: 'Arme weiter öffnen', bad: 'Arme ganz nach außen führen' }, true)),
+      frame(({ pose }) => grade(avg2(pose.angles('shoulder', 'elbow', 'wrist')), 140, 118, { ok: 'Arme gestreckt lassen', bad: 'Arme nicht beugen' }, true)),
+    ],
+  },
+  {
+    id: 'shrug',
+    label: 'Shrugs',
+    equipment: 'dumbbell',
+    recommended: 'front',
+    views: ['front', 'diagonal', 'side'],
+    setup: 'Von vorne filmen, Kopf, Schultern und Arme im Bild.',
+    direction: 'down',
+    minRom: 7,
+    stableTol: 2.5,
+    required: ['shoulder', 'elbow', 'wrist'],
+    // distance shoulders → nose in % torso length; shrugging makes it smaller
+    metric: (p) => ((p.mid('shoulder').y - p.nose().y) / p.torsoLen) * 100,
+    rules: [
+      { id: 'height', when: 'extreme', check: ({ metric, rest }) => grade(rest - metric, 10, 7, { ok: 'Schultern höher ziehen', bad: 'Schultern ganz hochziehen' }, true) },
+      frame(({ pose }) => grade(min2(pose.angles('shoulder', 'elbow', 'wrist')), 150, 135, { ok: 'Arme gestreckt lassen', bad: 'Nicht mit den Armen ziehen' }, true)),
+    ],
+  },
+  {
+    id: 'tricepsdown',
+    label: 'Trizepsdrücken',
+    equipment: 'any',
+    recommended: 'side',
+    views: ['side', 'diagonal', 'front'],
+    setup: 'Seitlich filmen, Oberkörper und Arme im Bild.',
+    direction: 'up',
+    minRom: 45,
+    required: ['shoulder', 'elbow', 'wrist', 'hip'],
+    metric: elbowAngle,
+    rules: [
+      extreme((m) => grade(m, 158, 143, { ok: 'Unten ganz strecken', bad: 'Arme unten komplett strecken' }, true)),
+      frame(({ pose }) => grade(pose.upperArmToTorso(pose.side), 25, 40, { ok: 'Ellbogen am Körper fixieren', bad: 'Ellbogen nicht nach vorne bewegen' }), ['side', 'diagonal']),
+      swingRule('swing', 10, 18, 'Oberkörper ruhig halten'),
+    ],
+  },
+  {
+    id: 'tricepsoverhead',
+    label: 'Trizepsstrecken über Kopf',
+    equipment: 'any',
+    recommended: 'side',
+    views: ['side', 'diagonal', 'front'],
+    setup: 'Seitlich filmen, Arme über dem Kopf im Bild.',
+    direction: 'up',
+    minRom: 45,
+    required: ['shoulder', 'elbow', 'wrist'],
+    metric: elbowAngle,
+    rules: [
+      extreme((m) => grade(m, 155, 140, { ok: 'Oben ganz strecken', bad: 'Arme oben komplett strecken' }, true)),
+      frame(({ pose }) => {
+        const e = pose.img(pose.side, 'elbow');
+        const s = pose.img(pose.side, 'shoulder');
+        return grade(vecAngle({ x: e.x - s.x, y: e.y - s.y, z: 0 }, { x: 0, y: -1, z: 0 }), 32, 48, { ok: 'Ellbogen nach oben richten', bad: 'Oberarme senkrecht halten' });
+      }, ['side', 'diagonal']),
+    ],
+  },
+  {
+    id: 'skullcrusher',
+    label: 'French Press',
+    equipment: 'barbell',
+    recommended: 'side',
+    views: ['side', 'diagonal'],
+    setup: 'Seitlich auf Bankhöhe filmen, Arme und Kopf im Bild.',
+    direction: 'up',
+    minRom: 45,
+    required: ['shoulder', 'elbow', 'wrist'],
+    metric: (p) => p.angle(p.side, 'shoulder', 'elbow', 'wrist'),
+    path: 'bar',
+    rules: [
+      extreme((m) => grade(m, 150, 135, { ok: 'Arme oben strecken', bad: 'Arme oben komplett strecken' }, true)),
+      frame(({ pose, start }) => (start ? grade(Math.abs(pose.upperArmToTorso(pose.side) - start.upperArmToTorso(start.side)), 15, 25, { ok: 'Oberarme ruhig halten', bad: 'Nur die Unterarme bewegen' }) : null)),
+    ],
+  },
+  {
+    id: 'preacher',
+    label: 'Scottcurls',
+    equipment: 'any',
+    recommended: 'side',
+    views: ['side', 'diagonal'],
+    setup: 'Seitlich filmen, Arme und Polster im Bild.',
+    direction: 'down',
+    minRom: 50,
+    required: ['shoulder', 'elbow', 'wrist'],
+    metric: (p) => p.angle(p.side, 'shoulder', 'elbow', 'wrist'),
+    path: 'bar',
+    rules: [
+      extreme((m) => grade(m, 60, 80, { ok: 'Weiter hochcurlen', bad: 'Ganz hochcurlen' })),
+      end((m) => grade(m, 140, 125, { ok: 'Unten weiter strecken', bad: 'Arme unten strecken' }, true)),
+    ],
+  },
+  {
+    id: 'wristcurl',
+    label: 'Unterarmcurls',
+    equipment: 'dumbbell',
+    recommended: 'side',
+    views: ['side', 'diagonal', 'front'],
+    setup: 'Seitlich und nah filmen, Unterarm und Hand im Bild.',
+    direction: 'auto',
+    minRom: 20,
+    stableTol: 4,
+    required: ['elbow', 'wrist', 'index'],
+    metric: (p) => p.angle(p.side, 'elbow', 'wrist', 'index'),
+    rules: [],
+  },
+  // ---------- leg isolation
+  {
+    id: 'legext',
+    label: 'Beinstrecker',
+    equipment: 'any',
+    recommended: 'side',
+    views: ['side', 'diagonal'],
+    setup: 'Seitlich filmen, Hüfte, Knie und Füße im Bild.',
+    direction: 'up',
+    minRom: 40,
+    required: ['hip', 'knee', 'ankle'],
+    metric: (p) => p.angle(p.side, 'hip', 'knee', 'ankle'),
+    rules: [extreme((m) => grade(m, 160, 145, { ok: 'Oben ganz strecken', bad: 'Beine oben komplett strecken' }, true))],
+  },
+  {
+    id: 'legcurl',
+    label: 'Beinbeuger',
+    equipment: 'any',
+    recommended: 'side',
+    views: ['side', 'diagonal'],
+    setup: 'Seitlich filmen, Hüfte, Knie und Füße im Bild.',
+    direction: 'down',
+    minRom: 40,
+    required: ['hip', 'knee', 'ankle'],
+    metric: (p) => p.angle(p.side, 'hip', 'knee', 'ankle'),
+    rules: [
+      extreme((m) => grade(m, 82, 100, { ok: 'Weiter anfersen', bad: 'Fersen weiter zum Po ziehen' })),
+      end((m) => grade(m, 150, 135, { ok: 'Unten weiter strecken', bad: 'Beine unten strecken' }, true)),
+    ],
+  },
+  {
+    id: 'abduction',
+    label: 'Abduktoren',
+    equipment: 'any',
+    recommended: 'front',
+    views: ['front', 'diagonal'],
+    setup: 'Von vorne filmen, Hüfte und Knie im Bild.',
+    direction: 'up',
+    minRom: 25,
+    bothSides: true,
+    required: ['hip', 'knee'],
+    metric: kneeSpread,
+    rules: [],
+  },
+  {
+    id: 'adduction',
+    label: 'Adduktoren',
+    equipment: 'any',
+    recommended: 'front',
+    views: ['front', 'diagonal'],
+    setup: 'Von vorne filmen, Hüfte und Knie im Bild.',
+    direction: 'down',
+    minRom: 25,
+    bothSides: true,
+    required: ['hip', 'knee'],
+    metric: kneeSpread,
+    rules: [],
+  },
+  {
+    id: 'calf',
+    label: 'Wadenheben',
+    equipment: 'any',
+    recommended: 'side',
+    views: ['side', 'diagonal'],
+    setup: 'Seitlich und tief filmen, Füße groß im Bild.',
+    direction: 'up',
+    minRom: 8,
+    stableTol: 3,
+    required: ['ankle', 'heel', 'foot'],
+    // heel lift: angle of the heel→toe line against the floor (image)
+    metric: (p) => {
+      const h = p.img(p.side, 'heel');
+      const f = p.img(p.side, 'foot');
+      return (Math.atan2(f.y - h.y, Math.abs(f.x - h.x) || 1e-6) * 180) / Math.PI;
+    },
+    rules: [{ id: 'height', when: 'extreme', check: ({ metric, rest }) => grade(metric - rest, 16, 11, { ok: 'Höher auf die Zehen', bad: 'Ganz hoch auf die Zehenspitzen' }, true) }],
+  },
+  // ---------- core
+  {
+    id: 'crunch',
+    label: 'Crunch',
+    equipment: 'any',
+    recommended: 'side',
+    views: ['side', 'diagonal'],
+    setup: 'Seitlich filmen, Oberkörper und Hüfte im Bild.',
+    direction: 'down',
+    minRom: 20,
+    required: ['shoulder', 'hip', 'knee'],
+    metric: (p) => p.angle(p.side, 'shoulder', 'hip', 'knee'),
+    rules: [{ id: 'rom', when: 'extreme', check: ({ metric, rest }) => grade(rest - metric, 30, 22, { ok: 'Weiter einrollen', bad: 'Oberkörper weiter einrollen' }, true) }],
+  },
+  {
+    id: 'legraise',
+    label: 'Beinheben',
+    equipment: 'bodyweight',
+    recommended: 'side',
+    views: ['side', 'diagonal'],
+    setup: 'Seitlich filmen, ganzer Körper im Bild.',
+    direction: 'down',
+    minRom: 40,
+    required: ['shoulder', 'hip', 'knee'],
+    metric: (p) => p.angle(p.side, 'shoulder', 'hip', 'knee'),
+    rules: [extreme((m) => grade(m, 100, 125, { ok: 'Beine höher heben', bad: 'Beine mindestens auf Hüfthöhe' })), swingRule('swing', 10, 18, 'Nicht schwingen')],
+  },
+  {
+    id: 'abwheel',
+    label: 'Ab Wheel',
+    equipment: 'bodyweight',
+    recommended: 'side',
+    views: ['side', 'diagonal'],
+    setup: 'Seitlich auf Bodenhöhe filmen, ganzer Körper im Bild.',
+    direction: 'up',
+    minRom: 35,
+    required: ['shoulder', 'wrist', 'hip', 'knee'],
+    metric: (p) => p.angle(p.side, 'hip', 'shoulder', 'wrist'),
+    rules: [frame(({ pose }) => grade(pose.angle(pose.side, 'shoulder', 'hip', 'knee'), 150, 135, { ok: 'Bauch anspannen', bad: 'Hüfte nicht durchhängen lassen' }, true))],
+  },
+  {
+    id: 'plank',
+    label: 'Unterarmstütz',
+    equipment: 'bodyweight',
+    recommended: 'side',
+    views: ['side', 'diagonal'],
+    setup: 'Seitlich auf Bodenhöhe filmen, ganzer Körper im Bild.',
+    direction: 'down',
+    minRom: 10,
+    mode: 'hold',
+    required: ['shoulder', 'hip', 'ankle'],
+    metric: (p) => p.angle(p.side, 'shoulder', 'hip', 'ankle'),
+    // body (shoulder → ankle) roughly horizontal, also when the hips sag
+    inPosition: (p) => {
+      const sh = p.img(p.side, 'shoulder');
+      const an = p.img(p.side, 'ankle');
+      return vecAngle({ x: sh.x - an.x, y: sh.y - an.y, z: 0 }, { x: 0, y: -1, z: 0 }) >= 55;
+    },
+    rules: [
+      {
+        id: 'body-line',
+        when: 'frame',
+        always: true,
+        check: ({ pose }) => {
+          const s = pose.side;
+          const sh = pose.img(s, 'shoulder');
+          const an = pose.img(s, 'ankle');
+          const hip = pose.img(s, 'hip');
+          const lineY = sh.y + ((an.y - sh.y) * (hip.x - sh.x)) / (an.x - sh.x || 1e-6);
+          return grade(pose.angle(s, 'shoulder', 'hip', 'ankle'), 165, 155, { ok: 'Körper gerade halten', bad: hip.y > lineY ? 'Hüfte hängt durch' : 'Hüfte zu hoch' }, true);
+        },
+      },
+    ],
+  },
+  {
+    id: 'facepull',
+    label: 'Face Pulls',
+    equipment: 'any',
+    recommended: 'side',
+    views: ['side', 'diagonal', 'front'],
+    setup: 'Seitlich oder von vorne filmen, Kopf und Arme im Bild.',
+    direction: 'down',
+    minRom: 40,
+    required: ['shoulder', 'elbow', 'wrist'],
+    metric: elbowMin,
+    path: 'dumbbells',
+    rules: [
+      { id: 'face', when: 'extreme', check: ({ pose }) => (Math.min(pose.img('left', 'wrist').y, pose.img('right', 'wrist').y) <= pose.nose().y + 0.12 * pose.torsoLen ? { status: 'good' } : { status: 'ok', cue: 'Seil Richtung Stirn ziehen' }) },
+      { id: 'elbows', when: 'extreme', check: ({ pose }) => (pose.img(pose.side, 'elbow').y <= pose.img(pose.side, 'shoulder').y + 0.12 * pose.torsoLen ? { status: 'good' } : { status: 'ok', cue: 'Ellbogen hoch halten' }) },
+    ],
+  },
   {
     id: 'free',
-    label: 'Freie Übung',
+    label: 'Freier Modus',
     equipment: 'any',
     recommended: 'side',
     views: ['side', 'front', 'diagonal'],
-    setup: 'Ganzer Körper im Bild. Die App zählt nur Wiederholungen.',
+    setup: 'Tippe im Bild auf Stange, Hantel oder Scheibe. Ohne Antippen zählt die App deine Hände.',
     direction: 'auto',
     minRom: 22,
     required: ['shoulder', 'hip'],
@@ -426,31 +974,78 @@ export const FORM_EXERCISES: FormExercise[] = [
 
 export const FORM_EXERCISE_MAP = Object.fromEntries(FORM_EXERCISES.map((e) => [e.id, e])) as Record<FormExerciseId, FormExercise>;
 
-/** catalog exercise → form check (for the camera button in a workout) */
+/** catalog exercise → form check pattern (every catalog exercise has one) */
 export const FORM_FOR_EXERCISE: Record<string, FormExerciseId> = {
-  squat: 'squat',
-  'front-squat': 'squat',
-  'goblet-squat': 'squat',
-  deadlift: 'deadlift',
-  'romanian-deadlift': 'deadlift',
-  'db-romanian-deadlift': 'deadlift',
   'bench-press': 'bench',
   'incline-bench-press': 'bench',
   'db-bench-press': 'bench',
   'incline-db-press': 'bench',
-  'close-grip-bench': 'bench',
+  'machine-chest-press': 'chestpress',
   'smith-incline-press': 'bench',
+  'cable-fly': 'fly',
+  'pec-deck': 'fly',
+  'db-fly': 'fly',
+  dips: 'dips',
+  'push-up': 'pushup',
+  deadlift: 'deadlift',
+  'barbell-row': 'row',
+  'db-row': 'row',
+  'pull-up': 'pullup',
+  'chin-up': 'pullup',
+  'lat-pulldown': 'pulldown',
+  'close-grip-pulldown': 'pulldown',
+  'seated-cable-row': 'seatedrow',
+  'machine-row': 'seatedrow',
+  'straight-arm-pulldown': 'straightarm',
+  shrug: 'shrug',
+  'back-extension': 'backext',
   'overhead-press': 'ohp',
   'db-shoulder-press': 'ohp',
+  'machine-shoulder-press': 'ohp',
+  'lateral-raise': 'lateral',
+  'cable-lateral-raise': 'lateral',
+  'reverse-fly': 'reversefly',
+  'face-pull': 'facepull',
   'barbell-curl': 'curl',
   'db-curl': 'curl',
   'hammer-curl': 'curl',
   'cable-curl': 'curl',
-  'lateral-raise': 'lateral',
-  'cable-lateral-raise': 'lateral',
-  'push-up': 'pushup',
-  lunge: 'lunge',
+  'preacher-curl': 'preacher',
+  'triceps-pushdown': 'tricepsdown',
+  'overhead-triceps-extension': 'tricepsoverhead',
+  'db-triceps-extension': 'tricepsoverhead',
+  'skull-crusher': 'skullcrusher',
+  'close-grip-bench': 'bench',
+  'wrist-curl': 'wristcurl',
+  squat: 'squat',
+  'front-squat': 'squat',
+  'hack-squat': 'legpress',
+  'leg-press': 'legpress',
   'bulgarian-split-squat': 'lunge',
-  'barbell-row': 'row',
-  'db-row': 'row',
+  lunge: 'lunge',
+  'leg-extension': 'legext',
+  'romanian-deadlift': 'rdl',
+  'db-romanian-deadlift': 'rdl',
+  'lying-leg-curl': 'legcurl',
+  'seated-leg-curl': 'legcurl',
+  'hip-thrust': 'hipthrust',
+  'hip-abduction': 'abduction',
+  'hip-adduction': 'adduction',
+  'standing-calf-raise': 'calf',
+  'seated-calf-raise': 'calf',
+  'goblet-squat': 'squat',
+  'kb-swing': 'kbswing',
+  plank: 'plank',
+  'cable-crunch': 'crunch',
+  'hanging-leg-raise': 'legraise',
+  'ab-wheel': 'abwheel',
+  'band-pull-apart': 'reversefly',
 };
+
+/** pattern for any exercise id: catalog mapping, a pattern id itself, else free mode (own exercises) */
+export function formIdFor(id: string | null | undefined): FormExerciseId {
+  if (!id) return 'free';
+  if (id in FORM_FOR_EXERCISE) return FORM_FOR_EXERCISE[id];
+  if (id in FORM_EXERCISE_MAP) return id as FormExerciseId;
+  return 'free';
+}

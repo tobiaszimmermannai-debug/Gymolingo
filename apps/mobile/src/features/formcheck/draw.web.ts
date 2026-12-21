@@ -41,6 +41,8 @@ export function drawScene(
   status: FormStatus | 'none',
   trails: TrailPoint[][],
   unit: number,
+  /** tracked object (normalized centre, radius relative to the image width) */
+  marker: { x: number; y: number; r: number; lost: boolean } | null = null,
 ) {
   const { width: cw, height: ch } = ctx.canvas;
   ctx.save();
@@ -82,6 +84,28 @@ export function drawScene(
     ctx.beginPath();
     ctx.arc(x, y, 5 * unit, 0, Math.PI * 2);
     ctx.fill();
+  }
+
+  if (marker) {
+    const [x, y] = at(marker);
+    const r = Math.max(14 * unit, marker.r * fit.dw);
+    ctx.lineWidth = 2.5 * unit;
+    ctx.strokeStyle = marker.lost ? '#F5B83D' : ACCENT;
+    ctx.setLineDash(marker.lost ? [6 * unit, 6 * unit] : []);
+    ctx.shadowColor = ctx.strokeStyle;
+    ctx.shadowBlur = marker.lost ? 0 : 12 * unit;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.shadowBlur = 0;
+    // corner ticks
+    for (const a of [0, Math.PI / 2, Math.PI, (3 * Math.PI) / 2]) {
+      ctx.beginPath();
+      ctx.moveTo(x + Math.cos(a) * (r + 3 * unit), y + Math.sin(a) * (r + 3 * unit));
+      ctx.lineTo(x + Math.cos(a) * (r + 9 * unit), y + Math.sin(a) * (r + 9 * unit));
+      ctx.stroke();
+    }
   }
 
   if (pose) {

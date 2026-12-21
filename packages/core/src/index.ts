@@ -30,3 +30,4 @@ export * from './social/status';
 export * from './form/pose';
 export * from './form/exercises';
 export * from './form/analyzer';
+export * from './form/objectTracker';

@@ -1186,10 +1186,10 @@ function setVolume(s) {
 }
 function sessionDurationSec(session, now = /* @__PURE__ */ new Date()) {
   const start = new Date(session.started_at).getTime();
-  const end = session.ended_at ? new Date(session.ended_at).getTime() : now.getTime();
+  const end2 = session.ended_at ? new Date(session.ended_at).getTime() : now.getTime();
   let paused = session.paused_seconds || 0;
   if (session.status === "paused" && session.paused_at) paused += (now.getTime() - new Date(session.paused_at).getTime()) / 1e3;
-  return Math.max(0, Math.round((end - start) / 1e3 - paused));
+  return Math.max(0, Math.round((end2 - start) / 1e3 - paused));
 }
 function summarizeSession(session, sets, prCount = 0) {
   const ss = sets.filter((s) => s.session_id === session.id && isWorkingSet(s));
@@ -3640,10 +3640,10 @@ var STATUS_DURATION_LABELS = {
 };
 function statusUntil(duration, now = /* @__PURE__ */ new Date()) {
   if (duration === "forever") return null;
-  const end = new Date(now);
-  end.setHours(24, 0, 0, 0);
-  if (duration === "3days") end.setDate(end.getDate() + 2);
-  return end.toISOString();
+  const end2 = new Date(now);
+  end2.setHours(24, 0, 0, 0);
+  if (duration === "3days") end2.setDate(end2.getDate() + 2);
+  return end2.toISOString();
 }
 function isStatusActive(status, now = /* @__PURE__ */ new Date()) {
   if (!status?.emoji) return false;
@@ -3655,8 +3655,8 @@ function cleanStatusText(text) {
 
 // src/form/pose.ts
 var POSE_INDEX = {
-  left: { shoulder: 11, elbow: 13, wrist: 15, hip: 23, knee: 25, ankle: 27, heel: 29, foot: 31 },
-  right: { shoulder: 12, elbow: 14, wrist: 16, hip: 24, knee: 26, ankle: 28, heel: 30, foot: 32 }
+  left: { shoulder: 11, elbow: 13, wrist: 15, index: 19, hip: 23, knee: 25, ankle: 27, heel: 29, foot: 31 },
+  right: { shoulder: 12, elbow: 14, wrist: 16, index: 20, hip: 24, knee: 26, ankle: 28, heel: 30, foot: 32 }
 };
 var NOSE_INDEX = 0;
 var SKELETON = [
@@ -3694,9 +3694,9 @@ function vecAngle(a, b) {
 var jointAngle = (a, b, c) => vecAngle(vsub(a, b), vsub(c, b));
 var MIN_VISIBILITY = 0.5;
 var PoseCtx = class {
-  constructor(frame, required = []) {
-    this.frame = frame;
-    this.t = frame.t;
+  constructor(frame2, required = []) {
+    this.frame = frame2;
+    this.t = frame2.t;
     const score = (s) => required.reduce((a, j) => a + this.vis(s, j), 0) + this.vis(s, "shoulder") + this.vis(s, "hip");
     this.side = score("left") >= score("right") ? "left" : "right";
     const sl = this.img("left", "shoulder");
@@ -3759,6 +3759,21 @@ var PoseCtx = class {
     const v = vsub(this.mid("shoulder"), this.mid("hip"));
     return Math.sign(v.x * this.facing || 1) * this.lean;
   }
+  /** nose (image) */
+  nose() {
+    return this.point(NOSE_INDEX, false);
+  }
+  /** 3D angle between both upper arms (fly / reverse fly), view independent */
+  get armSpread() {
+    const l = vsub(this.world("left", "elbow"), this.world("left", "shoulder"));
+    const r = vsub(this.world("right", "elbow"), this.world("right", "shoulder"));
+    return vecAngle(l, r);
+  }
+  /** angle between the upper arm and the torso (elbow drift), 3D */
+  upperArmToTorso(side) {
+    const sh = this.world(side, "shoulder");
+    return vecAngle(vsub(this.world(side, "elbow"), sh), vsub(this.world(side, "hip"), sh));
+  }
   /** horizontal distance between two image points in torso lengths */
   dx(a, b) {
     return Math.abs(a.x - b.x) / this.torsoLen;
@@ -3789,6 +3804,10 @@ var swingRule = (id, okDeg, badDeg, cue) => ({
   views: ["side", "diagonal"],
   check: (c) => grade(Math.abs(c.pose.leanSigned - c.startLean), okDeg, badDeg, { ok: cue, bad: cue })
 });
+var extreme = (g, views) => ({ id: "extreme", when: "extreme", views, check: ({ metric }) => g(metric) });
+var end = (g, views) => ({ id: "end", when: "end", views, check: ({ metric }) => g(metric) });
+var frame = (check, views) => ({ id: "frame", when: "frame", views, check });
+var kneeSpread = (p) => Math.abs(p.img("left", "knee").x - p.img("right", "knee").x) / (Math.abs(p.img("left", "hip").x - p.img("right", "hip").x) || 1e-6) * 100;
 var FORM_EXERCISES = [
   {
     id: "squat",
@@ -4104,13 +4123,510 @@ var FORM_EXERCISES = [
       swingRule("swing", 8, 15, "Oberk\xF6rper ruhig halten")
     ]
   },
+  // ---------- legs on machines and hinges
+  {
+    id: "legpress",
+    label: "Beinpresse",
+    equipment: "any",
+    recommended: "side",
+    views: ["side", "diagonal"],
+    setup: "Seitlich filmen, H\xFCfte, Knie und F\xFC\xDFe im Bild.",
+    direction: "down",
+    minRom: 30,
+    required: ["hip", "knee", "ankle"],
+    metric: (p) => p.angle(p.side, "hip", "knee", "ankle"),
+    rules: [
+      extreme((m) => grade(m, 95, 112, { ok: "Tiefer, Knie Richtung Brust", bad: "Zu kurz, tiefer gehen" })),
+      end((m) => m > 176 ? { status: "ok", cue: "Knie oben nicht ganz durchdr\xFCcken" } : { status: "good" })
+    ]
+  },
+  {
+    id: "rdl",
+    label: "Rum\xE4nisches Kreuzheben",
+    equipment: "barbell",
+    recommended: "side",
+    views: ["side", "diagonal"],
+    setup: "Seitlich filmen, Hantel, H\xFCfte und F\xFC\xDFe im Bild.",
+    direction: "down",
+    minRom: 35,
+    required: ["shoulder", "hip", "knee", "ankle", "wrist"],
+    metric: (p) => p.angle(p.side, "shoulder", "hip", "knee"),
+    path: "bar",
+    rules: [
+      extreme((m) => grade(m, 112, 132, { ok: "H\xFCfte weiter nach hinten schieben", bad: "Tiefer, H\xFCfte nach hinten" })),
+      end((m) => grade(m, 160, 148, { ok: "Oben H\xFCfte ganz strecken", bad: "Oben komplett aufrichten" }, true)),
+      frame(({ pose }) => grade(pose.angle(pose.side, "hip", "knee", "ankle"), 140, 122, { ok: "Knie nur leicht beugen", bad: "Nicht in die Hocke gehen" }, true), ["side", "diagonal"]),
+      frame(({ pose }) => grade(pose.dx(pose.img(pose.side, "wrist"), pose.img(pose.side, "knee")), 0.22, 0.32, { ok: "Hantel nah an den Beinen", bad: "Hantel nah an den Beinen f\xFChren" }), ["side"])
+    ]
+  },
+  {
+    id: "hipthrust",
+    label: "Hip Thrust",
+    equipment: "barbell",
+    recommended: "side",
+    views: ["side", "diagonal"],
+    setup: "Seitlich auf Bankh\xF6he filmen, Schultern bis F\xFC\xDFe im Bild.",
+    direction: "up",
+    minRom: 30,
+    required: ["shoulder", "hip", "knee", "ankle"],
+    metric: (p) => p.angle(p.side, "shoulder", "hip", "knee"),
+    path: "bar",
+    rules: [
+      extreme((m) => grade(m, 166, 152, { ok: "H\xFCfte ganz hochdr\xFCcken", bad: "H\xFCfte oben komplett strecken" }, true)),
+      { id: "shin", when: "extreme", views: ["side", "diagonal"], check: ({ pose }) => {
+        const k = pose.angle(pose.side, "hip", "knee", "ankle");
+        return k >= 70 && k <= 110 ? { status: "good" } : { status: "ok", cue: "F\xFC\xDFe so stellen, dass die Knie oben 90 Grad haben" };
+      } }
+    ]
+  },
+  {
+    id: "kbswing",
+    label: "Kettlebell Swing",
+    equipment: "any",
+    recommended: "side",
+    views: ["side", "diagonal"],
+    setup: "Seitlich filmen, ganzer K\xF6rper und Kettlebell im Bild.",
+    direction: "up",
+    minRom: 40,
+    required: ["shoulder", "hip", "knee", "wrist"],
+    metric: (p) => p.angle(p.side, "shoulder", "hip", "knee"),
+    path: "bar",
+    rules: [
+      extreme((m) => grade(m, 165, 154, { ok: "H\xFCfte vorne ganz strecken", bad: "H\xFCfte kraftvoll strecken" }, true)),
+      { id: "height", when: "extreme", check: ({ pose }) => pose.img(pose.side, "wrist").y <= pose.img(pose.side, "shoulder").y + 0.35 * pose.torsoLen ? { status: "good" } : { status: "ok", cue: "Kettlebell auf Brusth\xF6he schwingen" } },
+      frame(({ pose }) => grade(pose.angle(pose.side, "hip", "knee", "ankle"), 122, 100, { ok: "Mehr H\xFCfte, weniger Kniebeuge", bad: "Nicht in die Hocke, aus der H\xFCfte schwingen" }, true), ["side", "diagonal"])
+    ]
+  },
+  {
+    id: "backext",
+    label: "Hyperextension",
+    equipment: "bodyweight",
+    recommended: "side",
+    views: ["side", "diagonal"],
+    setup: "Seitlich filmen, Oberk\xF6rper und Beine im Bild.",
+    direction: "up",
+    minRom: 35,
+    required: ["shoulder", "hip", "knee"],
+    metric: (p) => p.angle(p.side, "shoulder", "hip", "knee"),
+    rules: [extreme((m) => grade(m, 158, 145, { ok: "Oben bis zur Geraden kommen", bad: "H\xF6her, bis der K\xF6rper gerade ist" }, true))]
+  },
+  // ---------- upper body
+  {
+    id: "dips",
+    label: "Dips",
+    equipment: "bodyweight",
+    recommended: "side",
+    views: ["side", "diagonal", "front"],
+    setup: "Seitlich filmen, Oberk\xF6rper und Arme im Bild.",
+    direction: "down",
+    minRom: 40,
+    required: ["shoulder", "elbow", "wrist"],
+    metric: elbowAngle,
+    rules: [
+      extreme((m) => grade(m, 95, 110, { ok: "Tiefer, Oberarme parallel zum Boden", bad: "Zu kurz, tiefer gehen" })),
+      end((m) => grade(m, 155, 140, { ok: "Oben ganz strecken", bad: "Arme oben strecken" }, true)),
+      swingRule("swing", 12, 22, "Kontrolliert, nicht schwingen")
+    ]
+  },
+  {
+    id: "pullup",
+    label: "Klimmzug",
+    equipment: "bodyweight",
+    recommended: "front",
+    views: ["front", "side", "diagonal"],
+    setup: "Von vorne oder seitlich filmen, Stange und Oberk\xF6rper im Bild.",
+    direction: "down",
+    minRom: 50,
+    required: ["shoulder", "elbow", "wrist"],
+    metric: elbowAngle,
+    path: "bar",
+    rules: [
+      extreme((m) => grade(m, 82, 100, { ok: "H\xF6her ziehen", bad: "Zu kurz, h\xF6her ziehen" })),
+      { id: "chin", when: "extreme", check: ({ pose }) => pose.nose().y <= Math.min(pose.img("left", "wrist").y, pose.img("right", "wrist").y) + 0.06 * pose.torsoLen ? { status: "good" } : { status: "ok", cue: "Kinn \xFCber die Stange" } },
+      end((m) => grade(m, 150, 135, { ok: "Unten ganz strecken", bad: "Unten Arme strecken" }, true)),
+      swingRule("swing", 12, 22, "Nicht schwingen")
+    ]
+  },
+  {
+    id: "pulldown",
+    label: "Latzug",
+    equipment: "any",
+    recommended: "side",
+    views: ["side", "diagonal", "front"],
+    setup: "Seitlich filmen, Oberk\xF6rper und Arme im Bild.",
+    direction: "down",
+    minRom: 50,
+    required: ["shoulder", "elbow", "wrist", "hip"],
+    metric: elbowAngle,
+    path: "bar",
+    rules: [
+      extreme((m) => grade(m, 85, 105, { ok: "Stange bis zur Brust ziehen", bad: "Weiter runterziehen" })),
+      end((m) => grade(m, 150, 135, { ok: "Oben ganz strecken", bad: "Arme oben strecken" }, true)),
+      frame(({ pose }) => grade(pose.lean, 30, 40, { ok: "Weniger zur\xFCcklehnen", bad: "Nicht so weit zur\xFCcklehnen" }), ["side"])
+    ]
+  },
+  {
+    id: "straightarm",
+    label: "\xDCberz\xFCge am Kabel",
+    equipment: "any",
+    recommended: "side",
+    views: ["side", "diagonal"],
+    setup: "Seitlich filmen, Arme und Oberk\xF6rper im Bild.",
+    direction: "down",
+    minRom: 50,
+    required: ["shoulder", "elbow", "wrist", "hip"],
+    metric: (p) => p.angle(p.side, "hip", "shoulder", "wrist"),
+    rules: [
+      extreme((m) => grade(m, 38, 58, { ok: "Bis zu den Oberschenkeln ziehen", bad: "Weiter nach unten ziehen" })),
+      frame(({ pose }) => grade(pose.angle(pose.side, "shoulder", "elbow", "wrist"), 145, 125, { ok: "Arme fast gestreckt lassen", bad: "Arme nicht beugen" }, true))
+    ]
+  },
+  {
+    id: "chestpress",
+    label: "Brustpresse",
+    equipment: "any",
+    recommended: "side",
+    views: ["side", "diagonal"],
+    setup: "Seitlich filmen, Arme und Oberk\xF6rper im Bild.",
+    direction: "down",
+    minRom: 40,
+    required: ["shoulder", "elbow", "wrist"],
+    metric: (p) => p.angle(p.side, "shoulder", "elbow", "wrist"),
+    rules: [
+      extreme((m) => grade(m, 95, 112, { ok: "Weiter zur\xFCck bis zur Brust", bad: "Zu kurz, weiter zur\xFCck" })),
+      end((m) => grade(m, 155, 140, { ok: "Vorne Arme strecken", bad: "Arme vorne strecken" }, true))
+    ]
+  },
+  {
+    id: "seatedrow",
+    label: "Rudern sitzend",
+    equipment: "any",
+    recommended: "side",
+    views: ["side", "diagonal"],
+    setup: "Seitlich filmen, Oberk\xF6rper und Arme im Bild.",
+    direction: "down",
+    minRom: 40,
+    required: ["shoulder", "elbow", "wrist", "hip"],
+    metric: elbowMin,
+    path: "bar",
+    rules: [
+      extreme((m) => grade(m, 95, 112, { ok: "Griff bis zum Bauch ziehen", bad: "Weiter zum K\xF6rper ziehen" })),
+      end((m) => grade(m, 145, 130, { ok: "Vorne Arme strecken", bad: "Arme vorne ganz strecken" }, true)),
+      swingRule("swing", 10, 18, "Oberk\xF6rper ruhig halten")
+    ]
+  },
+  {
+    id: "fly",
+    label: "Fliegende",
+    equipment: "any",
+    recommended: "front",
+    views: ["front", "diagonal", "side"],
+    setup: "Von vorne oder schr\xE4g filmen, beide Arme im Bild.",
+    direction: "down",
+    minRom: 40,
+    required: ["shoulder", "elbow"],
+    metric: (p) => p.armSpread,
+    path: "dumbbells",
+    rules: [
+      extreme((m) => grade(m, 50, 75, { ok: "H\xE4nde weiter zusammenf\xFChren", bad: "Arme ganz zusammenf\xFChren" })),
+      frame(({ pose }) => grade(avg22(pose.angles("shoulder", "elbow", "wrist")), 128, 108, { ok: "Ellbogen nur leicht beugen", bad: "Arme nicht so stark beugen" }, true))
+    ]
+  },
+  {
+    id: "reversefly",
+    label: "Reverse Fly",
+    equipment: "any",
+    recommended: "front",
+    views: ["front", "diagonal", "side"],
+    setup: "Von vorne oder hinten filmen, beide Arme im Bild.",
+    direction: "up",
+    minRom: 40,
+    required: ["shoulder", "elbow"],
+    metric: (p) => p.armSpread,
+    path: "dumbbells",
+    rules: [
+      extreme((m) => grade(m, 140, 115, { ok: "Arme weiter \xF6ffnen", bad: "Arme ganz nach au\xDFen f\xFChren" }, true)),
+      frame(({ pose }) => grade(avg22(pose.angles("shoulder", "elbow", "wrist")), 140, 118, { ok: "Arme gestreckt lassen", bad: "Arme nicht beugen" }, true))
+    ]
+  },
+  {
+    id: "shrug",
+    label: "Shrugs",
+    equipment: "dumbbell",
+    recommended: "front",
+    views: ["front", "diagonal", "side"],
+    setup: "Von vorne filmen, Kopf, Schultern und Arme im Bild.",
+    direction: "down",
+    minRom: 7,
+    stableTol: 2.5,
+    required: ["shoulder", "elbow", "wrist"],
+    // distance shoulders → nose in % torso length; shrugging makes it smaller
+    metric: (p) => (p.mid("shoulder").y - p.nose().y) / p.torsoLen * 100,
+    rules: [
+      { id: "height", when: "extreme", check: ({ metric, rest }) => grade(rest - metric, 10, 7, { ok: "Schultern h\xF6her ziehen", bad: "Schultern ganz hochziehen" }, true) },
+      frame(({ pose }) => grade(min2(pose.angles("shoulder", "elbow", "wrist")), 150, 135, { ok: "Arme gestreckt lassen", bad: "Nicht mit den Armen ziehen" }, true))
+    ]
+  },
+  {
+    id: "tricepsdown",
+    label: "Trizepsdr\xFCcken",
+    equipment: "any",
+    recommended: "side",
+    views: ["side", "diagonal", "front"],
+    setup: "Seitlich filmen, Oberk\xF6rper und Arme im Bild.",
+    direction: "up",
+    minRom: 45,
+    required: ["shoulder", "elbow", "wrist", "hip"],
+    metric: elbowAngle,
+    rules: [
+      extreme((m) => grade(m, 158, 143, { ok: "Unten ganz strecken", bad: "Arme unten komplett strecken" }, true)),
+      frame(({ pose }) => grade(pose.upperArmToTorso(pose.side), 25, 40, { ok: "Ellbogen am K\xF6rper fixieren", bad: "Ellbogen nicht nach vorne bewegen" }), ["side", "diagonal"]),
+      swingRule("swing", 10, 18, "Oberk\xF6rper ruhig halten")
+    ]
+  },
+  {
+    id: "tricepsoverhead",
+    label: "Trizepsstrecken \xFCber Kopf",
+    equipment: "any",
+    recommended: "side",
+    views: ["side", "diagonal", "front"],
+    setup: "Seitlich filmen, Arme \xFCber dem Kopf im Bild.",
+    direction: "up",
+    minRom: 45,
+    required: ["shoulder", "elbow", "wrist"],
+    metric: elbowAngle,
+    rules: [
+      extreme((m) => grade(m, 155, 140, { ok: "Oben ganz strecken", bad: "Arme oben komplett strecken" }, true)),
+      frame(({ pose }) => {
+        const e = pose.img(pose.side, "elbow");
+        const s = pose.img(pose.side, "shoulder");
+        return grade(vecAngle({ x: e.x - s.x, y: e.y - s.y, z: 0 }, { x: 0, y: -1, z: 0 }), 32, 48, { ok: "Ellbogen nach oben richten", bad: "Oberarme senkrecht halten" });
+      }, ["side", "diagonal"])
+    ]
+  },
+  {
+    id: "skullcrusher",
+    label: "French Press",
+    equipment: "barbell",
+    recommended: "side",
+    views: ["side", "diagonal"],
+    setup: "Seitlich auf Bankh\xF6he filmen, Arme und Kopf im Bild.",
+    direction: "up",
+    minRom: 45,
+    required: ["shoulder", "elbow", "wrist"],
+    metric: (p) => p.angle(p.side, "shoulder", "elbow", "wrist"),
+    path: "bar",
+    rules: [
+      extreme((m) => grade(m, 150, 135, { ok: "Arme oben strecken", bad: "Arme oben komplett strecken" }, true)),
+      frame(({ pose, start }) => start ? grade(Math.abs(pose.upperArmToTorso(pose.side) - start.upperArmToTorso(start.side)), 15, 25, { ok: "Oberarme ruhig halten", bad: "Nur die Unterarme bewegen" }) : null)
+    ]
+  },
+  {
+    id: "preacher",
+    label: "Scottcurls",
+    equipment: "any",
+    recommended: "side",
+    views: ["side", "diagonal"],
+    setup: "Seitlich filmen, Arme und Polster im Bild.",
+    direction: "down",
+    minRom: 50,
+    required: ["shoulder", "elbow", "wrist"],
+    metric: (p) => p.angle(p.side, "shoulder", "elbow", "wrist"),
+    path: "bar",
+    rules: [
+      extreme((m) => grade(m, 60, 80, { ok: "Weiter hochcurlen", bad: "Ganz hochcurlen" })),
+      end((m) => grade(m, 140, 125, { ok: "Unten weiter strecken", bad: "Arme unten strecken" }, true))
+    ]
+  },
+  {
+    id: "wristcurl",
+    label: "Unterarmcurls",
+    equipment: "dumbbell",
+    recommended: "side",
+    views: ["side", "diagonal", "front"],
+    setup: "Seitlich und nah filmen, Unterarm und Hand im Bild.",
+    direction: "auto",
+    minRom: 20,
+    stableTol: 4,
+    required: ["elbow", "wrist", "index"],
+    metric: (p) => p.angle(p.side, "elbow", "wrist", "index"),
+    rules: []
+  },
+  // ---------- leg isolation
+  {
+    id: "legext",
+    label: "Beinstrecker",
+    equipment: "any",
+    recommended: "side",
+    views: ["side", "diagonal"],
+    setup: "Seitlich filmen, H\xFCfte, Knie und F\xFC\xDFe im Bild.",
+    direction: "up",
+    minRom: 40,
+    required: ["hip", "knee", "ankle"],
+    metric: (p) => p.angle(p.side, "hip", "knee", "ankle"),
+    rules: [extreme((m) => grade(m, 160, 145, { ok: "Oben ganz strecken", bad: "Beine oben komplett strecken" }, true))]
+  },
+  {
+    id: "legcurl",
+    label: "Beinbeuger",
+    equipment: "any",
+    recommended: "side",
+    views: ["side", "diagonal"],
+    setup: "Seitlich filmen, H\xFCfte, Knie und F\xFC\xDFe im Bild.",
+    direction: "down",
+    minRom: 40,
+    required: ["hip", "knee", "ankle"],
+    metric: (p) => p.angle(p.side, "hip", "knee", "ankle"),
+    rules: [
+      extreme((m) => grade(m, 82, 100, { ok: "Weiter anfersen", bad: "Fersen weiter zum Po ziehen" })),
+      end((m) => grade(m, 150, 135, { ok: "Unten weiter strecken", bad: "Beine unten strecken" }, true))
+    ]
+  },
+  {
+    id: "abduction",
+    label: "Abduktoren",
+    equipment: "any",
+    recommended: "front",
+    views: ["front", "diagonal"],
+    setup: "Von vorne filmen, H\xFCfte und Knie im Bild.",
+    direction: "up",
+    minRom: 25,
+    bothSides: true,
+    required: ["hip", "knee"],
+    metric: kneeSpread,
+    rules: []
+  },
+  {
+    id: "adduction",
+    label: "Adduktoren",
+    equipment: "any",
+    recommended: "front",
+    views: ["front", "diagonal"],
+    setup: "Von vorne filmen, H\xFCfte und Knie im Bild.",
+    direction: "down",
+    minRom: 25,
+    bothSides: true,
+    required: ["hip", "knee"],
+    metric: kneeSpread,
+    rules: []
+  },
+  {
+    id: "calf",
+    label: "Wadenheben",
+    equipment: "any",
+    recommended: "side",
+    views: ["side", "diagonal"],
+    setup: "Seitlich und tief filmen, F\xFC\xDFe gro\xDF im Bild.",
+    direction: "up",
+    minRom: 8,
+    stableTol: 3,
+    required: ["ankle", "heel", "foot"],
+    // heel lift: angle of the heel→toe line against the floor (image)
+    metric: (p) => {
+      const h = p.img(p.side, "heel");
+      const f = p.img(p.side, "foot");
+      return Math.atan2(f.y - h.y, Math.abs(f.x - h.x) || 1e-6) * 180 / Math.PI;
+    },
+    rules: [{ id: "height", when: "extreme", check: ({ metric, rest }) => grade(metric - rest, 16, 11, { ok: "H\xF6her auf die Zehen", bad: "Ganz hoch auf die Zehenspitzen" }, true) }]
+  },
+  // ---------- core
+  {
+    id: "crunch",
+    label: "Crunch",
+    equipment: "any",
+    recommended: "side",
+    views: ["side", "diagonal"],
+    setup: "Seitlich filmen, Oberk\xF6rper und H\xFCfte im Bild.",
+    direction: "down",
+    minRom: 20,
+    required: ["shoulder", "hip", "knee"],
+    metric: (p) => p.angle(p.side, "shoulder", "hip", "knee"),
+    rules: [{ id: "rom", when: "extreme", check: ({ metric, rest }) => grade(rest - metric, 30, 22, { ok: "Weiter einrollen", bad: "Oberk\xF6rper weiter einrollen" }, true) }]
+  },
+  {
+    id: "legraise",
+    label: "Beinheben",
+    equipment: "bodyweight",
+    recommended: "side",
+    views: ["side", "diagonal"],
+    setup: "Seitlich filmen, ganzer K\xF6rper im Bild.",
+    direction: "down",
+    minRom: 40,
+    required: ["shoulder", "hip", "knee"],
+    metric: (p) => p.angle(p.side, "shoulder", "hip", "knee"),
+    rules: [extreme((m) => grade(m, 100, 125, { ok: "Beine h\xF6her heben", bad: "Beine mindestens auf H\xFCfth\xF6he" })), swingRule("swing", 10, 18, "Nicht schwingen")]
+  },
+  {
+    id: "abwheel",
+    label: "Ab Wheel",
+    equipment: "bodyweight",
+    recommended: "side",
+    views: ["side", "diagonal"],
+    setup: "Seitlich auf Bodenh\xF6he filmen, ganzer K\xF6rper im Bild.",
+    direction: "up",
+    minRom: 35,
+    required: ["shoulder", "wrist", "hip", "knee"],
+    metric: (p) => p.angle(p.side, "hip", "shoulder", "wrist"),
+    rules: [frame(({ pose }) => grade(pose.angle(pose.side, "shoulder", "hip", "knee"), 150, 135, { ok: "Bauch anspannen", bad: "H\xFCfte nicht durchh\xE4ngen lassen" }, true))]
+  },
+  {
+    id: "plank",
+    label: "Unterarmst\xFCtz",
+    equipment: "bodyweight",
+    recommended: "side",
+    views: ["side", "diagonal"],
+    setup: "Seitlich auf Bodenh\xF6he filmen, ganzer K\xF6rper im Bild.",
+    direction: "down",
+    minRom: 10,
+    mode: "hold",
+    required: ["shoulder", "hip", "ankle"],
+    metric: (p) => p.angle(p.side, "shoulder", "hip", "ankle"),
+    // body (shoulder → ankle) roughly horizontal, also when the hips sag
+    inPosition: (p) => {
+      const sh = p.img(p.side, "shoulder");
+      const an = p.img(p.side, "ankle");
+      return vecAngle({ x: sh.x - an.x, y: sh.y - an.y, z: 0 }, { x: 0, y: -1, z: 0 }) >= 55;
+    },
+    rules: [
+      {
+        id: "body-line",
+        when: "frame",
+        always: true,
+        check: ({ pose }) => {
+          const s = pose.side;
+          const sh = pose.img(s, "shoulder");
+          const an = pose.img(s, "ankle");
+          const hip = pose.img(s, "hip");
+          const lineY = sh.y + (an.y - sh.y) * (hip.x - sh.x) / (an.x - sh.x || 1e-6);
+          return grade(pose.angle(s, "shoulder", "hip", "ankle"), 165, 155, { ok: "K\xF6rper gerade halten", bad: hip.y > lineY ? "H\xFCfte h\xE4ngt durch" : "H\xFCfte zu hoch" }, true);
+        }
+      }
+    ]
+  },
+  {
+    id: "facepull",
+    label: "Face Pulls",
+    equipment: "any",
+    recommended: "side",
+    views: ["side", "diagonal", "front"],
+    setup: "Seitlich oder von vorne filmen, Kopf und Arme im Bild.",
+    direction: "down",
+    minRom: 40,
+    required: ["shoulder", "elbow", "wrist"],
+    metric: elbowMin,
+    path: "dumbbells",
+    rules: [
+      { id: "face", when: "extreme", check: ({ pose }) => Math.min(pose.img("left", "wrist").y, pose.img("right", "wrist").y) <= pose.nose().y + 0.12 * pose.torsoLen ? { status: "good" } : { status: "ok", cue: "Seil Richtung Stirn ziehen" } },
+      { id: "elbows", when: "extreme", check: ({ pose }) => pose.img(pose.side, "elbow").y <= pose.img(pose.side, "shoulder").y + 0.12 * pose.torsoLen ? { status: "good" } : { status: "ok", cue: "Ellbogen hoch halten" } }
+    ]
+  },
   {
     id: "free",
-    label: "Freie \xDCbung",
+    label: "Freier Modus",
     equipment: "any",
     recommended: "side",
     views: ["side", "front", "diagonal"],
-    setup: "Ganzer K\xF6rper im Bild. Die App z\xE4hlt nur Wiederholungen.",
+    setup: "Tippe im Bild auf Stange, Hantel oder Scheibe. Ohne Antippen z\xE4hlt die App deine H\xE4nde.",
     direction: "auto",
     minRom: 22,
     required: ["shoulder", "hip"],
@@ -4122,32 +4638,77 @@ var FORM_EXERCISES = [
 ];
 var FORM_EXERCISE_MAP = Object.fromEntries(FORM_EXERCISES.map((e) => [e.id, e]));
 var FORM_FOR_EXERCISE = {
-  squat: "squat",
-  "front-squat": "squat",
-  "goblet-squat": "squat",
-  deadlift: "deadlift",
-  "romanian-deadlift": "deadlift",
-  "db-romanian-deadlift": "deadlift",
   "bench-press": "bench",
   "incline-bench-press": "bench",
   "db-bench-press": "bench",
   "incline-db-press": "bench",
-  "close-grip-bench": "bench",
+  "machine-chest-press": "chestpress",
   "smith-incline-press": "bench",
+  "cable-fly": "fly",
+  "pec-deck": "fly",
+  "db-fly": "fly",
+  dips: "dips",
+  "push-up": "pushup",
+  deadlift: "deadlift",
+  "barbell-row": "row",
+  "db-row": "row",
+  "pull-up": "pullup",
+  "chin-up": "pullup",
+  "lat-pulldown": "pulldown",
+  "close-grip-pulldown": "pulldown",
+  "seated-cable-row": "seatedrow",
+  "machine-row": "seatedrow",
+  "straight-arm-pulldown": "straightarm",
+  shrug: "shrug",
+  "back-extension": "backext",
   "overhead-press": "ohp",
   "db-shoulder-press": "ohp",
+  "machine-shoulder-press": "ohp",
+  "lateral-raise": "lateral",
+  "cable-lateral-raise": "lateral",
+  "reverse-fly": "reversefly",
+  "face-pull": "facepull",
   "barbell-curl": "curl",
   "db-curl": "curl",
   "hammer-curl": "curl",
   "cable-curl": "curl",
-  "lateral-raise": "lateral",
-  "cable-lateral-raise": "lateral",
-  "push-up": "pushup",
-  lunge: "lunge",
+  "preacher-curl": "preacher",
+  "triceps-pushdown": "tricepsdown",
+  "overhead-triceps-extension": "tricepsoverhead",
+  "db-triceps-extension": "tricepsoverhead",
+  "skull-crusher": "skullcrusher",
+  "close-grip-bench": "bench",
+  "wrist-curl": "wristcurl",
+  squat: "squat",
+  "front-squat": "squat",
+  "hack-squat": "legpress",
+  "leg-press": "legpress",
   "bulgarian-split-squat": "lunge",
-  "barbell-row": "row",
-  "db-row": "row"
+  lunge: "lunge",
+  "leg-extension": "legext",
+  "romanian-deadlift": "rdl",
+  "db-romanian-deadlift": "rdl",
+  "lying-leg-curl": "legcurl",
+  "seated-leg-curl": "legcurl",
+  "hip-thrust": "hipthrust",
+  "hip-abduction": "abduction",
+  "hip-adduction": "adduction",
+  "standing-calf-raise": "calf",
+  "seated-calf-raise": "calf",
+  "goblet-squat": "squat",
+  "kb-swing": "kbswing",
+  plank: "plank",
+  "cable-crunch": "crunch",
+  "hanging-leg-raise": "legraise",
+  "ab-wheel": "abwheel",
+  "band-pull-apart": "reversefly"
 };
+function formIdFor(id) {
+  if (!id) return "free";
+  if (id in FORM_FOR_EXERCISE) return FORM_FOR_EXERCISE[id];
+  if (id in FORM_EXERCISE_MAP) return id;
+  return "free";
+}
 
 // src/form/analyzer.ts
 var SEVERITY = { good: 0, ok: 1, bad: 2 };
@@ -4170,11 +4731,14 @@ function createFormAnalyzer(id) {
   let phase = "rest";
   let dir = fixedDir;
   let lockedDir = null;
-  let extreme = 0;
+  let extreme2 = 0;
   let extremeCtx = null;
   let repStart = 0;
   let turnAt = 0;
   let startLean = 0;
+  let startPose = null;
+  let holdMs = 0;
+  let lastHoldT = null;
   let repWorst = null;
   const results = [];
   let lastRep = null;
@@ -4191,8 +4755,8 @@ function createFormAnalyzer(id) {
   const applies = (r, view) => !r.views || r.views.includes(view);
   function finalizeSettle(t) {
     if (!settle) return;
-    const end = evalRules("end", { pose: settle.ctx, metric: settle.best, rest: rest ?? settle.best, startLean });
-    const all = worse(settle.worst, end);
+    const end2 = evalRules("end", { pose: settle.ctx, metric: settle.best, rest: rest ?? settle.best, startLean, start: startPose });
+    const all = worse(settle.worst, end2);
     if (all && all.status !== settle.result.status) {
       settle.result.status = all.status;
       settle.result.cue = all.cue ?? "Ausf\xFChrung pr\xFCfen";
@@ -4201,6 +4765,7 @@ function createFormAnalyzer(id) {
     if (rest !== null && Number.isFinite(settle.best)) {
       rest = settle.best;
       startLean = settle.ctx.leanSigned;
+      startPose = settle.ctx;
     }
     settle = null;
   }
@@ -4212,14 +4777,14 @@ function createFormAnalyzer(id) {
     }
     return worst;
   }
-  function freeMetric(p, frame) {
+  function freeMetric(p, frame2) {
     scale = scale === null ? p.torsoLen : scale + 0.02 * (p.torsoLen - scale);
     const v = {};
     for (const k of ["wrist", "hip", "shoulder"]) {
       if (p.vis("left", k) >= 0.5 || p.vis("right", k) >= 0.5) v[k] = p.mid(k).y / scale * 100;
     }
-    freeHist.push({ t: frame.t, v });
-    while (freeHist.length && frame.t - freeHist[0].t > 4e3) freeHist.shift();
+    freeHist.push({ t: frame2.t, v });
+    while (freeHist.length && frame2.t - freeHist[0].t > 4e3) freeHist.shift();
     if (phase === "rest") {
       const range = (k) => {
         const xs = freeHist.map((h) => h.v[k]).filter((x) => x !== void 0);
@@ -4234,9 +4799,9 @@ function createFormAnalyzer(id) {
     }
     return v[freeKey] ?? null;
   }
-  function pushTrail(p, frame) {
+  function pushTrail(p, frame2) {
     if (!ex2.path) return;
-    const pt = (i) => ({ x: frame.image[i]?.x ?? 0, y: frame.image[i]?.y ?? 0 });
+    const pt = (i) => ({ x: frame2.image[i]?.x ?? 0, y: frame2.image[i]?.y ?? 0 });
     const lw = pt(15);
     const rw = pt(16);
     const points = ex2.path === "dumbbells" ? [lw, rw] : [p.view === "side" ? p.side === "left" ? lw : rw : { x: (lw.x + rw.x) / 2, y: (lw.y + rw.y) / 2 }];
@@ -4266,18 +4831,20 @@ function createFormAnalyzer(id) {
       pendingCount = 0;
     }
   }
-  function update(frame) {
-    const pose = new PoseCtx(frame, ex2.required);
-    const t = frame.t;
-    const base = { reps: results.length, lastRep, trails, rep: null };
+  function update(frame2) {
+    const pose = new PoseCtx(frame2, ex2.required);
+    const t = frame2.t;
+    const base = { reps: results.length, lastRep, trails, rep: null, holdMs };
     const visible = pose.visible(ex2.required, !!ex2.bothSides && pose.view !== "side");
-    const raw = visible ? ex2.id === "free" ? freeMetric(pose, frame) : ex2.metric(pose) : null;
+    const raw = visible ? ex2.id === "free" ? freeMetric(pose, frame2) : ex2.metric(pose) : null;
     if (raw === null || !Number.isFinite(raw)) {
       stableSince = null;
+      lastHoldT = null;
       return { ...base, visible: false, view: visible ? pose.view : null, status: "none", cue: "Ganzen K\xF6rper ins Bild bringen", phase, ready: rest !== null, metric: null };
     }
     ema = ema === null ? raw : ema + ALPHA * (raw - ema);
-    const stableTol = ex2.id === "free" ? 4 : 6;
+    if (ex2.mode === "hold") return updateHold(pose, t, base);
+    const stableTol = ex2.stableTol ?? (ex2.id === "free" ? 4 : 6);
     if (stableSince === null || Math.max(stableMax, ema) - Math.min(stableMin, ema) > stableTol) {
       stableSince = t;
       stableMin = stableMax = ema;
@@ -4286,7 +4853,7 @@ function createFormAnalyzer(id) {
       stableMax = Math.max(stableMax, ema);
     }
     const stable = (ms) => stableSince !== null && t - stableSince >= ms;
-    const ctx = (p, metric) => ({ pose: p, metric, rest: rest ?? metric, startLean });
+    const ctx = (p, metric) => ({ pose: p, metric, rest: rest ?? metric, startLean, start: startPose });
     let completed = null;
     const finishSettle = () => finalizeSettle(t);
     if (settle) {
@@ -4300,6 +4867,7 @@ function createFormAnalyzer(id) {
       if (stable(STABLE_MS)) {
         rest = (stableMin + stableMax) / 2;
         startLean = pose.leanSigned;
+        startPose = pose;
       }
       if (rest !== null) {
         const d = ex2.direction !== "auto" ? fixedDir : lockedDir ?? (Math.sign(ema - rest) || 1);
@@ -4307,7 +4875,7 @@ function createFormAnalyzer(id) {
         if (turned && d * (ema - rest) > ex2.minRom * 0.35) {
           phase = "out";
           dir = d;
-          extreme = ema;
+          extreme2 = ema;
           extremeCtx = pose;
           repStart = t;
           repWorst = null;
@@ -4315,24 +4883,24 @@ function createFormAnalyzer(id) {
         }
       }
     } else if (rest !== null) {
-      const exc = () => dir * (extreme - rest);
+      const exc = () => dir * (extreme2 - rest);
       if (phase === "out") {
-        if (dir * (ema - extreme) > 0) {
-          extreme = ema;
+        if (dir * (ema - extreme2) > 0) {
+          extreme2 = ema;
           extremeCtx = pose;
         }
-        if (dir * (extreme - ema) > Math.max(5, exc() * 0.15)) {
+        if (dir * (extreme2 - ema) > Math.max(5, exc() * 0.15)) {
           if (exc() >= ex2.minRom) {
             phase = "back";
             turnAt = t;
-            repWorst = worse(repWorst, evalRules("extreme", ctx(extremeCtx ?? pose, extreme)));
+            repWorst = worse(repWorst, evalRules("extreme", ctx(extremeCtx ?? pose, extreme2)));
           } else if (dir * (ema - rest) < ex2.minRom * 0.2) {
             phase = "rest";
           }
         }
       } else if (phase === "back") {
-        if (dir * (ema - extreme) > 0) {
-          extreme = ema;
+        if (dir * (ema - extreme2) > 0) {
+          extreme2 = ema;
           extremeCtx = pose;
           phase = "out";
         } else if (dir * (ema - rest) < exc() * 0.3) {
@@ -4340,7 +4908,7 @@ function createFormAnalyzer(id) {
             index: results.length + 1,
             status: repWorst?.status ?? "good",
             cue: repWorst && repWorst.status !== "good" ? repWorst.cue ?? "Ausf\xFChrung pr\xFCfen" : "Saubere Wiederholung",
-            extreme: Math.round(extreme),
+            extreme: Math.round(extreme2),
             outMs: Math.max(0, turnAt - repStart),
             backMs: Math.max(0, t - turnAt),
             t
@@ -4360,7 +4928,7 @@ function createFormAnalyzer(id) {
     }
     if (settle && phase === "out" && !completed) finishSettle();
     const moving = phase !== "rest";
-    if (moving) pushTrail(pose, frame);
+    if (moving) pushTrail(pose, frame2);
     const live = rest !== null ? evalRules("frame", ctx(pose, ema), !moving) : null;
     if (moving) repWorst = worse(repWorst, live);
     let candidate = "good";
@@ -4386,6 +4954,15 @@ function createFormAnalyzer(id) {
     }
     return { ...base, rep: completed, reps: results.length, lastRep, visible: true, view: pose.view, status: shown, cue: shownCue, phase, ready: rest !== null, metric: Math.round(ema) };
   }
+  function updateHold(pose, t, base) {
+    const live = evalRules("frame", { pose, metric: ema, rest: ema, startLean, start: startPose });
+    const inPos = ex2.inPosition ? ex2.inPosition(pose) : true;
+    const counting = inPos && live?.status !== "bad";
+    if (counting && lastHoldT !== null) holdMs += Math.min(250, t - lastHoldT);
+    lastHoldT = counting ? t : null;
+    show(inPos ? live?.status ?? "good" : "ok", inPos ? live?.cue ?? (counting ? "Halten" : null) : "In die St\xFCtzposition gehen");
+    return { ...base, holdMs, visible: true, view: pose.view, status: shown, cue: shownCue, phase: "rest", ready: true, metric: Math.round(ema) };
+  }
   function summary() {
     finalizeSettle(Infinity);
     const avg3 = (xs) => xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : null;
@@ -4397,7 +4974,8 @@ function createFormAnalyzer(id) {
       bad: results.filter((r) => r.status === "bad").length,
       avgOutMs: avg3(results.map((r) => r.outMs)),
       avgBackMs: avg3(results.map((r) => r.backMs)),
-      results: [...results]
+      results: [...results],
+      holdMs: Math.round(holdMs)
     };
   }
   function reset() {
@@ -4410,12 +4988,342 @@ function createFormAnalyzer(id) {
     trails = [];
     settle = null;
     lockedDir = null;
+    startPose = null;
+    holdMs = 0;
+    lastHoldT = null;
     shown = "good";
     shownCue = null;
     freeHist.length = 0;
     scale = null;
   }
   return { exercise: ex2, update, summary, reset };
+}
+
+// src/form/objectTracker.ts
+function toGray(rgba, width, height) {
+  const data = new Float32Array(width * height);
+  for (let i = 0, j = 0; i < data.length; i++, j += 4) data[i] = 0.299 * rgba[j] + 0.587 * rgba[j + 1] + 0.114 * rgba[j + 2];
+  return { data, width, height };
+}
+var ObjectTracker = class {
+  size;
+  radius;
+  tpl = new Float32Array(0);
+  tplNorm = 0;
+  x = 0;
+  y = 0;
+  vx = 0;
+  vy = 0;
+  misses = 0;
+  active = false;
+  constructor(opts = {}) {
+    this.size = opts.patch ?? 21;
+    this.radius = opts.search ?? 18;
+  }
+  patch(f, cx, cy, out) {
+    const h = this.size >> 1;
+    if (cx - h < 0 || cy - h < 0 || cx + h >= f.width || cy + h >= f.height) return false;
+    let k = 0;
+    for (let y = cy - h; y <= cy + h; y++) for (let x = cx - h; x <= cx + h; x++) out[k++] = f.data[y * f.width + x];
+    return true;
+  }
+  setTemplate(p) {
+    let mean = 0;
+    for (const v of p) mean += v;
+    mean /= p.length;
+    let n = 0;
+    this.tpl = new Float32Array(p.length);
+    for (let i = 0; i < p.length; i++) {
+      this.tpl[i] = p[i] - mean;
+      n += this.tpl[i] * this.tpl[i];
+    }
+    this.tplNorm = Math.sqrt(n);
+  }
+  /** start at a tap; snaps to the most textured spot nearby (flat areas cannot be tracked) */
+  start(f, x, y) {
+    const buf = new Float32Array(this.size * this.size);
+    let best = -1;
+    let bx = Math.round(x);
+    let by = Math.round(y);
+    for (let dy = -6; dy <= 6; dy += 2)
+      for (let dx = -6; dx <= 6; dx += 2) {
+        if (!this.patch(f, Math.round(x) + dx, Math.round(y) + dy, buf)) continue;
+        let m = 0;
+        for (const v of buf) m += v;
+        m /= buf.length;
+        let varSum = 0;
+        for (const v of buf) varSum += (v - m) * (v - m);
+        const score = varSum - (dx * dx + dy * dy) * 2;
+        if (score > best) {
+          best = score;
+          bx = Math.round(x) + dx;
+          by = Math.round(y) + dy;
+        }
+      }
+    if (best <= 0 || !this.patch(f, bx, by, buf)) return this.active = false;
+    if (best / buf.length < 25) return this.active = false;
+    this.setTemplate(buf);
+    this.x = bx;
+    this.y = by;
+    this.vx = this.vy = 0;
+    this.misses = 0;
+    return this.active = true;
+  }
+  ncc(f, cx, cy) {
+    const h = this.size >> 1;
+    if (cx - h < 0 || cy - h < 0 || cx + h >= f.width || cy + h >= f.height) return -1;
+    let sum = 0;
+    let sum2 = 0;
+    let cross = 0;
+    let k = 0;
+    for (let y = cy - h; y <= cy + h; y++) {
+      const row = y * f.width;
+      for (let x = cx - h; x <= cx + h; x++) {
+        const v = f.data[row + x];
+        sum += v;
+        sum2 += v * v;
+        cross += v * this.tpl[k++];
+      }
+    }
+    const n = this.tpl.length;
+    const varI = sum2 - sum * sum / n;
+    if (varI <= 1e-6 || this.tplNorm <= 1e-6) return -1;
+    return cross / (Math.sqrt(varI) * this.tplNorm);
+  }
+  update(f) {
+    if (!this.active) return null;
+    const lost = this.misses > 8;
+    const r = lost ? this.radius * 2 : this.radius;
+    const px = Math.round(this.x + (lost ? 0 : this.vx));
+    const py = Math.round(this.y + (lost ? 0 : this.vy));
+    let best = -2;
+    let bx = px;
+    let by = py;
+    const step = lost ? 3 : 2;
+    for (let dy = -r; dy <= r; dy += step)
+      for (let dx = -r; dx <= r; dx += step) {
+        const s = this.ncc(f, px + dx, py + dy);
+        if (s > best) {
+          best = s;
+          bx = px + dx;
+          by = py + dy;
+        }
+      }
+    const cx = bx;
+    const cy = by;
+    for (let dy = -step; dy <= step; dy++)
+      for (let dx = -step; dx <= step; dx++) {
+        const s = this.ncc(f, cx + dx, cy + dy);
+        if (s > best) {
+          best = s;
+          bx = cx + dx;
+          by = cy + dy;
+        }
+      }
+    if (best < 0.5) {
+      this.misses++;
+      return { x: this.x, y: this.y, score: Math.max(0, best), lost: this.misses > 8 };
+    }
+    this.vx = 0.6 * (bx - this.x) + 0.4 * this.vx;
+    this.vy = 0.6 * (by - this.y) + 0.4 * this.vy;
+    this.x = bx;
+    this.y = by;
+    this.misses = 0;
+    if (best > 0.85) {
+      const buf = new Float32Array(this.size * this.size);
+      if (this.patch(f, bx, by, buf)) {
+        const mixed = new Float32Array(buf.length);
+        let mean = 0;
+        for (const v of buf) mean += v;
+        mean /= buf.length;
+        for (let i = 0; i < buf.length; i++) mixed[i] = 0.9 * this.tpl[i] + 0.1 * (buf[i] - mean);
+        this.setTemplate(mixed);
+      }
+    }
+    return { x: bx, y: by, score: best, lost: false };
+  }
+  /** current centre of the followed patch (pixels) */
+  get position() {
+    return { x: this.x, y: this.y };
+  }
+  stop() {
+    this.active = false;
+  }
+};
+var SEV = { good: 0, ok: 1, bad: 2 };
+function createObjectAnalyzer(minRomPct = 6) {
+  let ema = null;
+  let axis = "y";
+  let rest = null;
+  let stableSince = null;
+  let bandMin = 0;
+  let bandMax = 0;
+  let phase = "rest";
+  let dir = 0;
+  let lockedDir = 0;
+  let extreme2 = 0;
+  let repStart = 0;
+  let path = [];
+  let lastPath = [];
+  const reps = [];
+  let reference = null;
+  let aspectNow = 1;
+  let lastRepAt = -Infinity;
+  const hist = [];
+  const value = (p) => (axis === "y" ? p.y : p.x) * 100;
+  function resample(pts, n = 16) {
+    if (pts.length < 2) return pts;
+    const d = [0];
+    for (let i = 1; i < pts.length; i++) d.push(d[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
+    const total = d[d.length - 1] || 1;
+    const out = [];
+    let j = 0;
+    for (let k = 0; k < n; k++) {
+      const target = total * k / (n - 1);
+      while (j < d.length - 2 && d[j + 1] < target) j++;
+      const f = (target - d[j]) / (d[j + 1] - d[j] || 1);
+      out.push({ x: pts[j].x + (pts[j + 1].x - pts[j].x) * f, y: pts[j].y + (pts[j + 1].y - pts[j].y) * f });
+    }
+    return out;
+  }
+  function wanderOf(p) {
+    if (!p.length) return 0;
+    const off = p.map((q) => (axis === "y" ? q.x * aspectNow : q.y) * 100);
+    return Math.max(...off) - Math.min(...off);
+  }
+  function grade2(rom, durationMs, p) {
+    if (!reference) return { status: "good", cue: "Saubere Wiederholung" };
+    const checks = [];
+    const romRatio = rom / reference.rom;
+    if (romRatio < 0.7) checks.push({ status: "bad", cue: "Bewegung zu kurz" });
+    else if (romRatio < 0.85) checks.push({ status: "ok", cue: "Volle Bewegung ausf\xFChren" });
+    const a = resample(p);
+    const b = resample(reference.path);
+    if (a.length === b.length && a.length > 2) {
+      const ca = { x: a.reduce((s, q) => s + q.x, 0) / a.length, y: a.reduce((s, q) => s + q.y, 0) / a.length };
+      const cb = { x: b.reduce((s, q) => s + q.x, 0) / b.length, y: b.reduce((s, q) => s + q.y, 0) / b.length };
+      const dev = a.reduce((s, q, i) => s + Math.hypot(q.x - ca.x - (b[i].x - cb.x), q.y - ca.y - (b[i].y - cb.y)), 0) / a.length;
+      const rel = dev * 100 / Math.max(1, reference.rom);
+      const extra = (wanderOf(p) - reference.wander) / Math.max(1, reference.rom);
+      if (rel > 0.3 || extra > 0.35) checks.push({ status: "bad", cue: "Bahn deutlich anders, sauber f\xFChren" });
+      else if (rel > 0.17 || extra > 0.18) checks.push({ status: "ok", cue: "Bahn gerader f\xFChren" });
+    }
+    if (durationMs > reference.durationMs * 1.5 && durationMs - reference.durationMs > 350) checks.push({ status: "ok", cue: "Tempo sinkt, Kraft l\xE4sst nach" });
+    return checks.reduce((w, c) => SEV[c.status] > SEV[w.status] ? c : w, { status: "good", cue: "Saubere Wiederholung" });
+  }
+  function update(t, point, aspect) {
+    const out = (status, cue, rep = null) => ({
+      reps: reps.length,
+      status,
+      cue,
+      rep,
+      lastRep: reps[reps.length - 1] ?? null,
+      ready: rest !== null,
+      trail: phase === "rest" ? lastPath : path
+    });
+    if (!point) {
+      stableSince = null;
+      return out("none", "Objekt verloren, neu antippen");
+    }
+    aspectNow = aspect;
+    const p = { x: point.x * aspect, y: point.y };
+    ema = ema ? { x: ema.x + 0.4 * (p.x - ema.x), y: ema.y + 0.4 * (p.y - ema.y) } : p;
+    hist.push({ t, x: ema.x, y: ema.y });
+    while (hist.length && t - hist[0].t > 4e3) hist.shift();
+    if (!reps.length && phase === "rest" && hist.length > 10) {
+      const range = (k) => Math.max(...hist.map((h) => h[k])) - Math.min(...hist.map((h) => h[k]));
+      const best = range("x") > 1.3 * range("y") ? "x" : "y";
+      if (best !== axis) {
+        axis = best;
+        rest = null;
+        stableSince = null;
+      }
+    }
+    const v = value(ema);
+    if (stableSince === null || Math.max(bandMax, v) - Math.min(bandMin, v) > 1.2) {
+      stableSince = t;
+      bandMin = bandMax = v;
+    } else {
+      bandMin = Math.min(bandMin, v);
+      bandMax = Math.max(bandMax, v);
+    }
+    const stable = stableSince !== null && t - stableSince >= 350;
+    const raw = { x: point.x, y: point.y };
+    let completed = null;
+    if (phase === "rest") {
+      if (stable) rest = (bandMin + bandMax) / 2;
+      else if (rest !== null && lockedDir && lockedDir * (v - rest) < 0) rest = v;
+      if (rest !== null) {
+        const d = lockedDir || Math.sign(v - rest) || 1;
+        if (d * (v - rest) > minRomPct * 0.4) {
+          phase = "out";
+          dir = d;
+          extreme2 = v;
+          repStart = t;
+          path = [raw];
+        }
+      }
+    } else if (rest !== null) {
+      path.push(raw);
+      if (path.length > 300) path.shift();
+      const exc = dir * (extreme2 - rest);
+      if (phase === "out") {
+        if (dir * (v - extreme2) > 0) extreme2 = v;
+        else if (dir * (extreme2 - v) > Math.max(1, exc * 0.15)) {
+          if (exc >= minRomPct) phase = "back";
+          else if (dir * (v - rest) < minRomPct * 0.2) phase = "rest";
+        }
+      } else if (dir * (v - extreme2) > 0) {
+        extreme2 = v;
+        phase = "out";
+      } else if (dir * (v - rest) < exc * 0.25) {
+        const rom = Math.abs(extreme2 - rest);
+        const durationMs = t - repStart;
+        const g = grade2(rom, durationMs, path);
+        completed = { index: reps.length + 1, status: g.status, cue: g.cue, rom: Math.round(rom * 10) / 10, durationMs, t };
+        reps.push(completed);
+        lastRepAt = t;
+        lastPath = path;
+        lockedDir = dir;
+        if (!reference) reference = { rom, durationMs, path: [...path], wander: wanderOf(path) };
+        else if (reps.length === 2)
+          reference = {
+            rom: (reference.rom + rom) / 2,
+            durationMs: (reference.durationMs + durationMs) / 2,
+            path: reference.path,
+            wander: Math.min(reference.wander, wanderOf(path))
+          };
+        rest = v;
+        phase = "rest";
+      }
+      if (phase !== "rest" && t - repStart > 15e3) {
+        phase = "rest";
+        rest = null;
+      }
+    }
+    const last = reps[reps.length - 1];
+    if (completed) return out(completed.status, completed.cue, completed);
+    if (last && t - lastRepAt < 1800) return out(last.status, last.cue);
+    return out("good", rest === null ? "Kurz ruhig halten" : null);
+  }
+  function summary() {
+    return {
+      reps: reps.length,
+      good: reps.filter((r) => r.status === "good").length,
+      ok: reps.filter((r) => r.status === "ok").length,
+      bad: reps.filter((r) => r.status === "bad").length,
+      results: [...reps]
+    };
+  }
+  function resume() {
+    ema = null;
+    rest = null;
+    stableSince = null;
+    phase = "rest";
+    path = [];
+    hist.length = 0;
+  }
+  return { update, summary, resume };
 }
 export {
   ACTIVITIES,
@@ -4458,6 +5366,7 @@ export {
   NOSE_INDEX,
   OFF_BASE,
   OFF_USER_AGENT,
+  ObjectTracker,
   PERIOD_DAYS,
   POSE_INDEX,
   PoseCtx,
@@ -4510,6 +5419,7 @@ export {
   countedMet,
   countsAsTraining,
   createFormAnalyzer,
+  createObjectAnalyzer,
   dailyBodyFat,
   dailyWeights,
   dateRange,
@@ -4530,6 +5440,7 @@ export {
   firstDataDate,
   floorToIncrement,
   foodWarnings,
+  formIdFor,
   formatDateDE,
   formatDuration,
   formatKg,
@@ -4623,6 +5534,7 @@ export {
   syncAll,
   timeToMinutes,
   toGeminiSchema,
+  toGray,
   toISODate,
   todayISO,
   trainedDates,

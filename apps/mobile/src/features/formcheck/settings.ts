@@ -1,5 +1,5 @@
 /** Settings of the camera form check (device-local preferences). */
-import { FORM_EXERCISE_MAP, type FormExerciseId } from '@gymolingo/core';
+import { formIdFor, type FormExerciseId } from '@gymolingo/core';
 import type { Ionicons } from '@expo/vector-icons';
 import { setPrefs, useDB } from '@/data/store';
 
@@ -8,8 +8,11 @@ export const MAX_RECORDINGS_LIMIT = 10;
 
 export function useFormSettings() {
   const f = useDB((s) => s.prefs.formCheck);
-  const exercise = (f?.exercise && f.exercise in FORM_EXERCISE_MAP ? f.exercise : 'squat') as FormExerciseId;
+  /** last picked exercise: catalog id, custom exercise id or analysis pattern id */
+  const item = f?.exercise || 'squat';
+  const exercise: FormExerciseId = formIdFor(item);
   return {
+    item,
     maxRecordings: f?.maxRecordings ?? DEFAULT_MAX_RECORDINGS,
     voice: f?.voice ?? true,
     accuracy: f?.accuracy ?? 'full',
@@ -24,18 +27,25 @@ export function saveFormSettings(patch: NonNullable<ReturnType<typeof useDB.getS
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
-export const FORM_ICONS: Record<FormExerciseId, IconName> = {
-  squat: 'barbell-outline',
-  deadlift: 'barbell-outline',
-  bench: 'barbell-outline',
+const ICONS: Partial<Record<FormExerciseId, IconName>> = {
   ohp: 'arrow-up-circle-outline',
-  curl: 'barbell-outline',
   lateral: 'resize-outline',
+  fly: 'resize-outline',
+  reversefly: 'resize-outline',
   pushup: 'body-outline',
+  dips: 'body-outline',
+  pullup: 'body-outline',
+  plank: 'timer-outline',
+  crunch: 'body-outline',
+  legraise: 'body-outline',
   lunge: 'walk-outline',
+  calf: 'footsteps-outline',
   row: 'swap-vertical-outline',
-  free: 'pulse-outline',
+  seatedrow: 'swap-vertical-outline',
+  free: 'locate-outline',
 };
+
+export const formIcon = (id: FormExerciseId): IconName => ICONS[id] ?? 'barbell-outline';
 
 export const VIEW_LABEL = { side: 'Seitlich', front: 'Frontal', diagonal: 'Schräg' } as const;
 

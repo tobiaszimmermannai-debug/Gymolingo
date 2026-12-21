@@ -9,6 +9,8 @@ export interface RecordingMeta {
   id: string;
   createdAt: string;
   exercise: FormExerciseId;
+  /** exercise name shown in the list (older recordings: pattern label) */
+  label?: string;
   reps: number;
   good: number;
   ok: number;
