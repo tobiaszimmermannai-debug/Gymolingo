@@ -64,6 +64,8 @@ export interface DBState {
     inviteJoined?: { name: string; emoji: string } | null;
     /** own fun status ("🥤 Monster Zero White intus"); pending = not yet on the server */
     status?: { emoji: string; text: string; until: string | null; pending?: boolean } | null;
+    /** camera form check: stored recordings (local only), voice, model accuracy, last choices */
+    formCheck?: { maxRecordings?: number; voice?: boolean; accuracy?: 'lite' | 'full'; exercise?: string; facing?: 'user' | 'environment' };
   };
 }
 

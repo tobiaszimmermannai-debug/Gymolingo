@@ -27,3 +27,6 @@ export * from './ai/tasks';
 export * from './cardio/energy';
 export * from './cardio/catalog';
 export * from './social/status';
+export * from './form/pose';
+export * from './form/exercises';
+export * from './form/analyzer';

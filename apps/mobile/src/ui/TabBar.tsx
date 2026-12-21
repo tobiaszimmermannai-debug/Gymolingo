@@ -39,6 +39,29 @@ export function TabBar({ state, descriptors, navigation }: BottomTabBarProps) {
           const focused = state.index === index;
           const label = descriptors[route.key]?.options.title ?? route.name;
           const [on, off] = ICONS[route.name] ?? ['ellipse', 'ellipse-outline'];
+          if (route.name === 'camera')
+            return (
+              <Pressable
+                key={route.key}
+                testID="tab-camera"
+                accessibilityRole="tab"
+                accessibilityState={{ selected: focused }}
+                accessibilityLabel={label}
+                onPress={() => {
+                  haptic('medium');
+                  const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
+                  if (!focused && !event.defaultPrevented) navigation.navigate(route.name);
+                }}
+                style={{ flex: 1, alignItems: 'center', gap: 3 }}
+              >
+                <View style={{ width: 52, height: 52, marginTop: -20, borderRadius: 26, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center', borderWidth: 4, borderColor: colors.bg, shadowColor: colors.accent, shadowOpacity: focused ? 0.55 : 0.3, shadowRadius: 14, shadowOffset: { width: 0, height: 4 } }}>
+                  <Ionicons name="scan" size={24} color={colors.onAccent} />
+                </View>
+                <Text variant="caption" style={{ textTransform: 'none', letterSpacing: 0.1, fontSize: 10.5 }} color={focused ? colors.text : colors.textMuted}>
+                  {label}
+                </Text>
+              </Pressable>
+            );
           return (
             <Pressable
               key={route.key}

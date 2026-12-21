@@ -1,0 +1,39 @@
+/**
+ * Form check recordings. Native builds have no recorder yet: the camera form
+ * check runs in the web app (PWA), see recordings.web.ts.
+ */
+import { useEffect, useState } from 'react';
+import type { FormExerciseId } from '@gymolingo/core';
+
+export interface RecordingMeta {
+  id: string;
+  createdAt: string;
+  exercise: FormExerciseId;
+  reps: number;
+  good: number;
+  ok: number;
+  bad: number;
+  durationMs: number;
+  mimeType: string;
+  size: number;
+  /** small JPEG data URL */
+  thumb: string;
+}
+
+export const recordingsSupported = false;
+
+export async function listRecordings(): Promise<RecordingMeta[]> {
+  return [];
+}
+export async function saveRecording(_meta: RecordingMeta, _blob: Blob, _max: number): Promise<void> {}
+export async function getRecordingBlob(_id: string): Promise<Blob | null> {
+  return null;
+}
+export async function deleteRecording(_id: string): Promise<void> {}
+export async function trimRecordings(_max: number): Promise<void> {}
+
+export function useRecordings(): { items: RecordingMeta[]; loading: boolean } {
+  const [items] = useState<RecordingMeta[]>([]);
+  useEffect(() => undefined, []);
+  return { items, loading: false };
+}

@@ -3,6 +3,7 @@ import { Pressable, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import {
+  FORM_FOR_EXERCISE,
   formatDuration,
   formatKg,
   formatNumberDE,
@@ -241,6 +242,17 @@ function ExerciseBlock({
             </Text>
           )}
         </View>
+        {FORM_FOR_EXERCISE[exerciseId] && (
+          <IconButton
+            icon="scan"
+            size={32}
+            color={colors.accent}
+            background="transparent"
+            accessibilityLabel="Form-Check mit Kamera"
+            testID={`formcheck-${exerciseId}`}
+            onPress={() => router.push(`/camera/live?exercise=${FORM_FOR_EXERCISE[exerciseId]}&session=${sessionId}&ex=${exerciseId}`)}
+          />
+        )}
         <IconButton
           icon="trash-outline"
           size={32}

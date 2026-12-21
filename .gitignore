@@ -18,3 +18,4 @@ ios/
 android/
 apps/mobile/.env
 apps/mobile/dist-backend/
+apps/mobile/public/mediapipe/

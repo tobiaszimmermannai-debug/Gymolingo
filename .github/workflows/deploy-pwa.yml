@@ -42,6 +42,8 @@ jobs:
           echo "EXPO_PUBLIC_SUPABASE_URL=$URL" >> "$GITHUB_ENV"
           echo "EXPO_PUBLIC_SUPABASE_ANON_KEY=$KEY" >> "$GITHUB_ENV"
           if [ -n "$URL" ]; then echo "::notice::Backend: $URL"; else echo "::notice::Kein Backend konfiguriert – lokaler Modus."; fi
+      - name: Pose detection assets (MediaPipe runtime + models)
+        run: node scripts/pose-assets.mjs
       - name: Build web app
         working-directory: apps/mobile
         env:

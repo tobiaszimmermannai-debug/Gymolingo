@@ -38,7 +38,8 @@ self.addEventListener('fetch', (e) => {
     return;
   }
 
-  if (['_expo/', 'assets/', 'icons/'].some((p) => url.pathname.startsWith(BASE + p))) {
+  // mediapipe/: versioned folder with the pose models, cached for offline use
+  if (['_expo/', 'assets/', 'icons/', 'mediapipe/'].some((p) => url.pathname.startsWith(BASE + p))) {
     e.respondWith(
       caches.match(req).then(
         (hit) =>

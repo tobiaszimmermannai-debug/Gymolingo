@@ -51,6 +51,7 @@ export default function RootLayout() {
             <Stack.Screen name="(tabs)" />
             <Stack.Screen name="onboarding" options={{ gestureEnabled: false, animation: 'fade' }} />
             <Stack.Screen name="workout/active" options={{ gestureEnabled: false, animation: 'slide_from_bottom' }} />
+            <Stack.Screen name="camera/live" options={{ gestureEnabled: false, animation: 'fade', contentStyle: { backgroundColor: '#000' } }} />
           </Stack>
         </ThemeProvider>
       </SafeAreaProvider>

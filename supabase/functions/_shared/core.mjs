@@ -3652,6 +3652,771 @@ function isStatusActive(status, now = /* @__PURE__ */ new Date()) {
 function cleanStatusText(text) {
   return Array.from(text.replace(/\s+/g, " ").trim()).slice(0, STATUS_MAX_TEXT).join("");
 }
+
+// src/form/pose.ts
+var POSE_INDEX = {
+  left: { shoulder: 11, elbow: 13, wrist: 15, hip: 23, knee: 25, ankle: 27, heel: 29, foot: 31 },
+  right: { shoulder: 12, elbow: 14, wrist: 16, hip: 24, knee: 26, ankle: 28, heel: 30, foot: 32 }
+};
+var NOSE_INDEX = 0;
+var SKELETON = [
+  [11, 12],
+  [11, 13],
+  [13, 15],
+  [12, 14],
+  [14, 16],
+  [11, 23],
+  [12, 24],
+  [23, 24],
+  [23, 25],
+  [25, 27],
+  [27, 29],
+  [29, 31],
+  [27, 31],
+  [24, 26],
+  [26, 28],
+  [28, 30],
+  [30, 32],
+  [28, 32]
+];
+var DEG = 180 / Math.PI;
+var vsub = (a, b) => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
+var vmid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2 });
+var vlen = (a) => Math.hypot(a.x, a.y, a.z);
+var vdist = (a, b) => vlen(vsub(a, b));
+function vecAngle(a, b) {
+  const la = vlen(a);
+  const lb = vlen(b);
+  if (!la || !lb) return 0;
+  const cos = (a.x * b.x + a.y * b.y + a.z * b.z) / (la * lb);
+  return Math.acos(Math.max(-1, Math.min(1, cos))) * DEG;
+}
+var jointAngle = (a, b, c) => vecAngle(vsub(a, b), vsub(c, b));
+var MIN_VISIBILITY = 0.5;
+var PoseCtx = class {
+  constructor(frame, required = []) {
+    this.frame = frame;
+    this.t = frame.t;
+    const score = (s) => required.reduce((a, j) => a + this.vis(s, j), 0) + this.vis(s, "shoulder") + this.vis(s, "hip");
+    this.side = score("left") >= score("right") ? "left" : "right";
+    const sl = this.img("left", "shoulder");
+    const sr = this.img("right", "shoulder");
+    const hm = vmid(this.img("left", "hip"), this.img("right", "hip"));
+    const sm = vmid(sl, sr);
+    this.torsoLen = Math.max(1e-6, Math.hypot(sm.x - hm.x, sm.y - hm.y));
+    const width = Math.abs(sl.x - sr.x) / this.torsoLen;
+    this.view = width < 0.35 ? "side" : width > 0.55 ? "front" : "diagonal";
+    const nose = this.point(NOSE_INDEX, false);
+    let dir = nose.x - sm.x;
+    if (Math.abs(dir) < 0.02 * this.torsoLen) dir = this.img(this.side, "foot").x - this.img(this.side, "heel").x;
+    this.facing = dir >= 0 ? 1 : -1;
+  }
+  t;
+  side;
+  view;
+  /** +1 when the person faces right in the image, -1 left (side view) */
+  facing;
+  torsoLen;
+  point(i, world) {
+    const src = world && this.frame.world?.length ? this.frame.world : this.frame.image;
+    const p = src[i] ?? { x: 0, y: 0, z: 0 };
+    return world && this.frame.world?.length ? { x: p.x, y: p.y, z: p.z ?? 0 } : { x: p.x * this.frame.aspect, y: p.y, z: 0 };
+  }
+  /** aspect-corrected image point (z = 0) */
+  img(side, joint) {
+    return this.point(POSE_INDEX[side][joint], false);
+  }
+  /** 3D world point (falls back to the image point) */
+  world(side, joint) {
+    return this.point(POSE_INDEX[side][joint], true);
+  }
+  vis(side, joint) {
+    const l = this.frame.image[POSE_INDEX[side][joint]];
+    return l ? l.visibility ?? 1 : 0;
+  }
+  visible(joints, both) {
+    const sides = both ? ["left", "right"] : [this.side];
+    return sides.every((s) => joints.every((j) => this.vis(s, j) >= MIN_VISIBILITY));
+  }
+  /** 3D joint angle a-b-c on one side */
+  angle(side, a, b, c) {
+    return jointAngle(this.world(side, a), this.world(side, b), this.world(side, c));
+  }
+  /** angle on both sides */
+  angles(a, b, c) {
+    return { left: this.angle("left", a, b, c), right: this.angle("right", a, b, c) };
+  }
+  mid(joint) {
+    return vmid(this.img("left", joint), this.img("right", joint));
+  }
+  /** torso angle to vertical in degrees (image), 0 = upright */
+  get lean() {
+    const v = vsub(this.mid("shoulder"), this.mid("hip"));
+    return vecAngle({ x: v.x, y: v.y, z: 0 }, { x: 0, y: -1, z: 0 });
+  }
+  /** torso lean signed: + forward (towards the face), - backwards (side view) */
+  get leanSigned() {
+    const v = vsub(this.mid("shoulder"), this.mid("hip"));
+    return Math.sign(v.x * this.facing || 1) * this.lean;
+  }
+  /** horizontal distance between two image points in torso lengths */
+  dx(a, b) {
+    return Math.abs(a.x - b.x) / this.torsoLen;
+  }
+};
+
+// src/form/exercises.ts
+function grade(value, good, ok, cues, higherIsBetter = false) {
+  const pass = (lim) => higherIsBetter ? value >= lim : value <= lim;
+  if (pass(good)) return { status: "good" };
+  if (pass(ok)) return { status: "ok", cue: cues.ok };
+  return { status: "bad", cue: cues.bad };
+}
+var min2 = (r) => Math.min(r.left, r.right);
+var avg22 = (r) => (r.left + r.right) / 2;
+var kneeAngle = (p) => p.view === "side" ? p.angle(p.side, "hip", "knee", "ankle") : avg22(p.angles("hip", "knee", "ankle"));
+var elbowAngle = (p) => p.view === "side" ? p.angle(p.side, "shoulder", "elbow", "wrist") : avg22(p.angles("shoulder", "elbow", "wrist"));
+var elbowMin = (p) => p.view === "side" ? p.angle(p.side, "shoulder", "elbow", "wrist") : min2(p.angles("shoulder", "elbow", "wrist"));
+var footMid = (p) => {
+  const h = p.img(p.side, "heel");
+  const f = p.img(p.side, "foot");
+  return { x: (h.x + f.x) / 2, y: (h.y + f.y) / 2, z: 0 };
+};
+var barPoint = (p) => p.view === "side" ? p.img(p.side, "wrist") : p.mid("wrist");
+var swingRule = (id, okDeg, badDeg, cue) => ({
+  id,
+  when: "frame",
+  views: ["side", "diagonal"],
+  check: (c) => grade(Math.abs(c.pose.leanSigned - c.startLean), okDeg, badDeg, { ok: cue, bad: cue })
+});
+var FORM_EXERCISES = [
+  {
+    id: "squat",
+    label: "Kniebeuge",
+    equipment: "barbell",
+    recommended: "side",
+    views: ["side", "front", "diagonal"],
+    setup: "Seitlich filmen, Handy auf H\xFCfth\xF6he, ganzer K\xF6rper im Bild. Von vorne pr\xFCft die App die Knie.",
+    direction: "down",
+    minRom: 35,
+    required: ["shoulder", "hip", "knee", "ankle"],
+    metric: kneeAngle,
+    path: "bar",
+    rules: [
+      {
+        id: "depth",
+        when: "extreme",
+        check: ({ pose, metric }) => {
+          const parallel = pose.view === "side" && pose.img(pose.side, "hip").y >= pose.img(pose.side, "knee").y - 0.03 * pose.torsoLen;
+          if (parallel || metric <= 95) return { status: "good" };
+          return grade(metric, 95, 112, { ok: "Etwas tiefer gehen", bad: "Zu flach, tiefer gehen" });
+        }
+      },
+      {
+        id: "torso",
+        when: "frame",
+        views: ["side"],
+        check: ({ pose, metric }) => metric > 145 ? null : grade(pose.lean, 45, 55, { ok: "Brust etwas h\xF6her", bad: "Oberk\xF6rper aufrechter halten" })
+      },
+      {
+        id: "valgus",
+        when: "frame",
+        views: ["front"],
+        check: ({ pose, metric }) => {
+          if (metric > 145) return null;
+          const knees = Math.abs(pose.img("left", "knee").x - pose.img("right", "knee").x);
+          const ankles = Math.abs(pose.img("left", "ankle").x - pose.img("right", "ankle").x) || 1e-6;
+          return grade(knees / ankles, 0.9, 0.75, { ok: "Knie leicht nach au\xDFen", bad: "Knie nach au\xDFen dr\xFCcken" }, true);
+        }
+      },
+      {
+        id: "midfoot",
+        when: "frame",
+        views: ["side"],
+        check: ({ pose, metric }) => {
+          const wrist = pose.img(pose.side, "wrist");
+          const shoulder = pose.img(pose.side, "shoulder");
+          if (metric > 150 || Math.abs(wrist.y - shoulder.y) > 0.3 * pose.torsoLen) return null;
+          return grade(pose.dx(wrist, footMid(pose)), 0.15, 0.25, { ok: "Gewicht \xFCber der Fu\xDFmitte halten", bad: "Stange \xFCber die Fu\xDFmitte bringen" });
+        }
+      }
+    ]
+  },
+  {
+    id: "deadlift",
+    label: "Kreuzheben",
+    equipment: "barbell",
+    recommended: "side",
+    views: ["side", "diagonal"],
+    setup: "Seitlich filmen, Stange, F\xFC\xDFe und Kopf im Bild.",
+    direction: "up",
+    minRom: 40,
+    required: ["shoulder", "hip", "knee", "ankle", "wrist"],
+    metric: (p) => p.angle(p.side, "shoulder", "hip", "knee"),
+    path: "bar",
+    rules: [
+      {
+        id: "lockout",
+        when: "extreme",
+        check: ({ metric }) => grade(metric, 165, 155, { ok: "H\xFCfte oben ganz strecken", bad: "Oben komplett aufrichten" }, true)
+      },
+      {
+        id: "hyperextension",
+        when: "extreme",
+        views: ["side"],
+        check: ({ pose }) => pose.leanSigned < -12 ? { status: "ok", cue: "Oben nicht nach hinten lehnen" } : { status: "good" }
+      },
+      {
+        id: "bar-close",
+        when: "frame",
+        views: ["side"],
+        check: ({ pose }) => grade(pose.dx(barPoint(pose), footMid(pose)), 0.17, 0.27, { ok: "Stange n\xE4her am K\xF6rper", bad: "Stange nah am K\xF6rper f\xFChren" })
+      }
+    ]
+  },
+  {
+    id: "bench",
+    label: "Bankdr\xFCcken",
+    equipment: "barbell",
+    recommended: "side",
+    views: ["side", "diagonal"],
+    setup: "Seitlich auf Bankh\xF6he filmen, Arme und Oberk\xF6rper im Bild.",
+    direction: "down",
+    minRom: 40,
+    required: ["shoulder", "elbow", "wrist"],
+    metric: (p) => p.angle(p.side, "shoulder", "elbow", "wrist"),
+    path: "bar",
+    rules: [
+      {
+        id: "depth",
+        when: "extreme",
+        check: ({ metric }) => grade(metric, 92, 108, { ok: "Etwas tiefer, Stange zur Brust", bad: "Zu kurz, bis zur Brust absenken" })
+      },
+      {
+        id: "lockout",
+        when: "end",
+        check: ({ metric }) => grade(metric, 155, 140, { ok: "Oben ganz durchdr\xFCcken", bad: "Arme oben strecken" }, true)
+      },
+      {
+        id: "forearm",
+        when: "frame",
+        views: ["side"],
+        check: ({ pose }) => {
+          const e = pose.img(pose.side, "elbow");
+          const w = pose.img(pose.side, "wrist");
+          const tilt = Math.atan2(Math.abs(w.x - e.x), Math.abs(w.y - e.y)) * (180 / Math.PI);
+          return grade(tilt, 18, 28, { ok: "Handgelenk \xFCber dem Ellbogen", bad: "Unterarme senkrecht halten" });
+        }
+      }
+    ]
+  },
+  {
+    id: "ohp",
+    label: "Schulterdr\xFCcken",
+    equipment: "any",
+    recommended: "side",
+    views: ["side", "front", "diagonal"],
+    setup: "Seitlich oder frontal filmen, Arme \xFCber dem Kopf im Bild.",
+    direction: "up",
+    minRom: 50,
+    required: ["shoulder", "elbow", "wrist", "hip"],
+    metric: elbowAngle,
+    path: "bar",
+    rules: [
+      {
+        id: "lockout",
+        when: "extreme",
+        check: ({ metric }) => grade(metric, 160, 145, { ok: "Oben ganz strecken", bad: "Arme oben komplett strecken" }, true)
+      },
+      {
+        id: "stack",
+        when: "extreme",
+        views: ["side"],
+        check: ({ pose }) => grade(pose.dx(pose.img(pose.side, "wrist"), pose.img(pose.side, "shoulder")), 0.14, 0.24, { ok: "Gewicht \xFCber den Kopf, nicht davor", bad: "Stange \xFCber den Kopf dr\xFCcken" })
+      },
+      {
+        id: "back-lean",
+        when: "frame",
+        views: ["side"],
+        check: ({ pose }) => grade(Math.max(0, -pose.leanSigned), 10, 20, { ok: "Bauch anspannen", bad: "Nicht ins Hohlkreuz lehnen" })
+      }
+    ]
+  },
+  {
+    id: "curl",
+    label: "Bizepscurl",
+    equipment: "dumbbell",
+    recommended: "side",
+    views: ["side", "front", "diagonal"],
+    setup: "Seitlich oder frontal filmen, Oberk\xF6rper und Arme im Bild.",
+    direction: "down",
+    minRom: 60,
+    required: ["shoulder", "elbow", "wrist", "hip"],
+    metric: elbowMin,
+    path: "dumbbells",
+    rules: [
+      {
+        id: "top",
+        when: "extreme",
+        check: ({ metric }) => grade(metric, 58, 78, { ok: "Weiter hochcurlen", bad: "Ganz hochcurlen" })
+      },
+      {
+        id: "extension",
+        when: "end",
+        check: ({ metric }) => grade(metric, 148, 132, { ok: "Unten ganz strecken", bad: "Arme unten strecken" }, true)
+      },
+      {
+        id: "elbow-drift",
+        when: "frame",
+        views: ["side"],
+        check: ({ pose }) => {
+          const sh = pose.world(pose.side, "shoulder");
+          const drift = vecAngle(vsub(pose.world(pose.side, "elbow"), sh), vsub(pose.world(pose.side, "hip"), sh));
+          return grade(drift, 22, 38, { ok: "Ellbogen am K\xF6rper lassen", bad: "Ellbogen nicht nach vorne ziehen" });
+        }
+      },
+      swingRule("swing", 8, 15, "Nicht mit Schwung arbeiten")
+    ]
+  },
+  {
+    id: "lateral",
+    label: "Seitheben",
+    equipment: "dumbbell",
+    recommended: "front",
+    views: ["front", "diagonal"],
+    setup: "Frontal filmen, beide Arme ausgestreckt im Bild.",
+    direction: "up",
+    minRom: 40,
+    bothSides: true,
+    required: ["shoulder", "elbow", "hip"],
+    metric: (p) => avg22(p.angles("hip", "shoulder", "elbow")),
+    path: "dumbbells",
+    rules: [
+      {
+        id: "height",
+        when: "extreme",
+        check: ({ metric }) => {
+          if (metric > 112) return { status: "ok", cue: "Nicht \xFCber Schulterh\xF6he" };
+          return grade(metric, 78, 65, { ok: "Etwas h\xF6her heben", bad: "Bis auf Schulterh\xF6he heben" }, true);
+        }
+      },
+      {
+        id: "symmetry",
+        when: "frame",
+        check: ({ pose }) => {
+          const a = pose.angles("hip", "shoulder", "elbow");
+          return grade(Math.abs(a.left - a.right), 12, 22, { ok: "Beide Arme gleich hoch", bad: "Arme gleichm\xE4\xDFig heben" });
+        }
+      },
+      {
+        id: "elbows",
+        when: "frame",
+        check: ({ pose }) => grade(avg22(pose.angles("shoulder", "elbow", "wrist")), 140, 115, { ok: "Arme fast gestreckt lassen", bad: "Arme nicht so stark beugen" }, true)
+      }
+    ]
+  },
+  {
+    id: "pushup",
+    label: "Liegest\xFCtz",
+    equipment: "bodyweight",
+    recommended: "side",
+    views: ["side", "diagonal"],
+    setup: "Seitlich auf Bodenh\xF6he filmen, ganzer K\xF6rper im Bild.",
+    direction: "down",
+    minRom: 40,
+    required: ["shoulder", "elbow", "wrist", "hip", "ankle"],
+    metric: (p) => p.angle(p.side, "shoulder", "elbow", "wrist"),
+    rules: [
+      {
+        id: "depth",
+        when: "extreme",
+        check: ({ metric }) => grade(metric, 92, 108, { ok: "Tiefer, Brust Richtung Boden", bad: "Zu kurz, tiefer absenken" })
+      },
+      {
+        id: "body-line",
+        when: "frame",
+        always: true,
+        views: ["side", "diagonal"],
+        check: ({ pose }) => {
+          const s = pose.side;
+          const line = pose.angle(s, "shoulder", "hip", "ankle");
+          const sh = pose.img(s, "shoulder");
+          const an = pose.img(s, "ankle");
+          const hip = pose.img(s, "hip");
+          const lineY = sh.y + (an.y - sh.y) * (hip.x - sh.x) / (an.x - sh.x || 1e-6);
+          const cue = hip.y > lineY ? "H\xFCfte h\xE4ngt durch, Bauch anspannen" : "H\xFCfte zu hoch, K\xF6rper gerade";
+          return grade(line, 165, 155, { ok: "K\xF6rper gerade halten", bad: cue }, true);
+        }
+      }
+    ]
+  },
+  {
+    id: "lunge",
+    label: "Ausfallschritt",
+    equipment: "any",
+    recommended: "side",
+    views: ["side", "diagonal"],
+    setup: "Seitlich filmen, beide Beine im Bild.",
+    direction: "down",
+    minRom: 35,
+    required: ["shoulder", "hip", "knee", "ankle"],
+    bothSides: false,
+    metric: (p) => min2(p.angles("hip", "knee", "ankle")),
+    rules: [
+      {
+        id: "depth",
+        when: "extreme",
+        check: ({ metric }) => grade(metric, 100, 115, { ok: "Etwas tiefer gehen", bad: "Tiefer, vorderes Knie auf 90 Grad" })
+      },
+      {
+        id: "torso",
+        when: "frame",
+        views: ["side", "diagonal"],
+        check: ({ pose }) => grade(pose.lean, 20, 30, { ok: "Oberk\xF6rper aufrecht", bad: "Oberk\xF6rper aufrichten" })
+      }
+    ]
+  },
+  {
+    id: "row",
+    label: "Vorgebeugtes Rudern",
+    equipment: "any",
+    recommended: "side",
+    views: ["side", "diagonal"],
+    setup: "Seitlich filmen, Oberk\xF6rper und Arme im Bild.",
+    direction: "down",
+    minRom: 40,
+    required: ["shoulder", "elbow", "wrist", "hip"],
+    metric: elbowMin,
+    path: "bar",
+    rules: [
+      {
+        id: "pull",
+        when: "extreme",
+        check: ({ metric }) => grade(metric, 92, 110, { ok: "Weiter zum K\xF6rper ziehen", bad: "Ganz zum Bauch ziehen" })
+      },
+      {
+        id: "hinge",
+        when: "frame",
+        always: true,
+        views: ["side"],
+        check: ({ pose }) => pose.lean >= 28 ? { status: "good" } : { status: "ok", cue: "Oberk\xF6rper weiter vorbeugen" }
+      },
+      swingRule("swing", 8, 15, "Oberk\xF6rper ruhig halten")
+    ]
+  },
+  {
+    id: "free",
+    label: "Freie \xDCbung",
+    equipment: "any",
+    recommended: "side",
+    views: ["side", "front", "diagonal"],
+    setup: "Ganzer K\xF6rper im Bild. Die App z\xE4hlt nur Wiederholungen.",
+    direction: "auto",
+    minRom: 22,
+    required: ["shoulder", "hip"],
+    // vertical position of the hands or hips in % torso length, whichever moves (see analyzer)
+    metric: () => null,
+    path: "dumbbells",
+    rules: []
+  }
+];
+var FORM_EXERCISE_MAP = Object.fromEntries(FORM_EXERCISES.map((e) => [e.id, e]));
+var FORM_FOR_EXERCISE = {
+  squat: "squat",
+  "front-squat": "squat",
+  "goblet-squat": "squat",
+  deadlift: "deadlift",
+  "romanian-deadlift": "deadlift",
+  "db-romanian-deadlift": "deadlift",
+  "bench-press": "bench",
+  "incline-bench-press": "bench",
+  "db-bench-press": "bench",
+  "incline-db-press": "bench",
+  "close-grip-bench": "bench",
+  "smith-incline-press": "bench",
+  "overhead-press": "ohp",
+  "db-shoulder-press": "ohp",
+  "barbell-curl": "curl",
+  "db-curl": "curl",
+  "hammer-curl": "curl",
+  "cable-curl": "curl",
+  "lateral-raise": "lateral",
+  "cable-lateral-raise": "lateral",
+  "push-up": "pushup",
+  lunge: "lunge",
+  "bulgarian-split-squat": "lunge",
+  "barbell-row": "row",
+  "db-row": "row"
+};
+
+// src/form/analyzer.ts
+var SEVERITY = { good: 0, ok: 1, bad: 2 };
+var worse = (a, b) => !a ? b : !b ? a : SEVERITY[b.status] > SEVERITY[a.status] ? b : a;
+var STATUS_LABEL_DE = { good: "Sauber", ok: "Okay", bad: "Korrigieren", none: "Nicht erkannt" };
+var ALPHA = 0.35;
+var STABLE_MS = 400;
+var REP_TIMEOUT_MS = 15e3;
+var BANNER_MS = 1800;
+var DEBOUNCE_FRAMES = 3;
+var MAX_TRAIL = 150;
+function createFormAnalyzer(id) {
+  const ex2 = FORM_EXERCISE_MAP[id];
+  const fixedDir = ex2.direction === "up" ? 1 : -1;
+  let ema = null;
+  let stableSince = null;
+  let stableMin = 0;
+  let stableMax = 0;
+  let rest = null;
+  let phase = "rest";
+  let dir = fixedDir;
+  let lockedDir = null;
+  let extreme = 0;
+  let extremeCtx = null;
+  let repStart = 0;
+  let turnAt = 0;
+  let startLean = 0;
+  let repWorst = null;
+  const results = [];
+  let lastRep = null;
+  let lastRepAt = -Infinity;
+  let shown = "good";
+  let shownCue = null;
+  let pending = null;
+  let pendingCount = 0;
+  let trails = [];
+  let settle = null;
+  let scale = null;
+  let freeKey = "wrist";
+  const freeHist = [];
+  const applies = (r, view) => !r.views || r.views.includes(view);
+  function finalizeSettle(t) {
+    if (!settle) return;
+    const end = evalRules("end", { pose: settle.ctx, metric: settle.best, rest: rest ?? settle.best, startLean });
+    const all = worse(settle.worst, end);
+    if (all && all.status !== settle.result.status) {
+      settle.result.status = all.status;
+      settle.result.cue = all.cue ?? "Ausf\xFChrung pr\xFCfen";
+      if (t - lastRepAt < BANNER_MS) show(settle.result.status, settle.result.cue, true);
+    }
+    if (rest !== null && Number.isFinite(settle.best)) {
+      rest = settle.best;
+      startLean = settle.ctx.leanSigned;
+    }
+    settle = null;
+  }
+  function evalRules(when, ctx, onlyAlways = false) {
+    let worst = null;
+    for (const r of ex2.rules) {
+      if (r.when !== when || !applies(r, ctx.pose.view) || onlyAlways && !r.always) continue;
+      worst = worse(worst, r.check(ctx));
+    }
+    return worst;
+  }
+  function freeMetric(p, frame) {
+    scale = scale === null ? p.torsoLen : scale + 0.02 * (p.torsoLen - scale);
+    const v = {};
+    for (const k of ["wrist", "hip", "shoulder"]) {
+      if (p.vis("left", k) >= 0.5 || p.vis("right", k) >= 0.5) v[k] = p.mid(k).y / scale * 100;
+    }
+    freeHist.push({ t: frame.t, v });
+    while (freeHist.length && frame.t - freeHist[0].t > 4e3) freeHist.shift();
+    if (phase === "rest") {
+      const range = (k) => {
+        const xs = freeHist.map((h) => h.v[k]).filter((x) => x !== void 0);
+        return xs.length ? Math.max(...xs) - Math.min(...xs) : 0;
+      };
+      const best = ["wrist", "hip", "shoulder"].reduce((a, k) => range(k) > range(a) ? k : a, freeKey);
+      if (best !== freeKey && range(best) > ex2.minRom && range(best) > 1.5 * range(freeKey)) {
+        freeKey = best;
+        ema = rest = null;
+        lockedDir = null;
+      }
+    }
+    return v[freeKey] ?? null;
+  }
+  function pushTrail(p, frame) {
+    if (!ex2.path) return;
+    const pt = (i) => ({ x: frame.image[i]?.x ?? 0, y: frame.image[i]?.y ?? 0 });
+    const lw = pt(15);
+    const rw = pt(16);
+    const points = ex2.path === "dumbbells" ? [lw, rw] : [p.view === "side" ? p.side === "left" ? lw : rw : { x: (lw.x + rw.x) / 2, y: (lw.y + rw.y) / 2 }];
+    if (trails.length !== points.length) trails = points.map(() => []);
+    points.forEach((q, i) => {
+      trails[i].push(q);
+      if (trails[i].length > MAX_TRAIL) trails[i].shift();
+    });
+  }
+  function show(candidate, cue, immediate = false) {
+    if (immediate || candidate === shown) {
+      shown = candidate;
+      shownCue = cue;
+      pending = null;
+      pendingCount = 0;
+      return;
+    }
+    if (candidate === pending) pendingCount++;
+    else {
+      pending = candidate;
+      pendingCount = 1;
+    }
+    if (pendingCount >= DEBOUNCE_FRAMES) {
+      shown = candidate;
+      shownCue = cue;
+      pending = null;
+      pendingCount = 0;
+    }
+  }
+  function update(frame) {
+    const pose = new PoseCtx(frame, ex2.required);
+    const t = frame.t;
+    const base = { reps: results.length, lastRep, trails, rep: null };
+    const visible = pose.visible(ex2.required, !!ex2.bothSides && pose.view !== "side");
+    const raw = visible ? ex2.id === "free" ? freeMetric(pose, frame) : ex2.metric(pose) : null;
+    if (raw === null || !Number.isFinite(raw)) {
+      stableSince = null;
+      return { ...base, visible: false, view: visible ? pose.view : null, status: "none", cue: "Ganzen K\xF6rper ins Bild bringen", phase, ready: rest !== null, metric: null };
+    }
+    ema = ema === null ? raw : ema + ALPHA * (raw - ema);
+    const stableTol = ex2.id === "free" ? 4 : 6;
+    if (stableSince === null || Math.max(stableMax, ema) - Math.min(stableMin, ema) > stableTol) {
+      stableSince = t;
+      stableMin = stableMax = ema;
+    } else {
+      stableMin = Math.min(stableMin, ema);
+      stableMax = Math.max(stableMax, ema);
+    }
+    const stable = (ms) => stableSince !== null && t - stableSince >= ms;
+    const ctx = (p, metric) => ({ pose: p, metric, rest: rest ?? metric, startLean });
+    let completed = null;
+    const finishSettle = () => finalizeSettle(t);
+    if (settle) {
+      if (settle.dir * (ema - settle.best) < 0) {
+        settle.best = ema;
+        settle.ctx = pose;
+      }
+      if (stable(200) || t - settle.since > 1500) finishSettle();
+    }
+    if (phase === "rest") {
+      if (stable(STABLE_MS)) {
+        rest = (stableMin + stableMax) / 2;
+        startLean = pose.leanSigned;
+      }
+      if (rest !== null) {
+        const d = ex2.direction !== "auto" ? fixedDir : lockedDir ?? (Math.sign(ema - rest) || 1);
+        const turned = !settle || d * (ema - settle.best) > Math.max(5, ex2.minRom * 0.15);
+        if (turned && d * (ema - rest) > ex2.minRom * 0.35) {
+          phase = "out";
+          dir = d;
+          extreme = ema;
+          extremeCtx = pose;
+          repStart = t;
+          repWorst = null;
+          trails = [];
+        }
+      }
+    } else if (rest !== null) {
+      const exc = () => dir * (extreme - rest);
+      if (phase === "out") {
+        if (dir * (ema - extreme) > 0) {
+          extreme = ema;
+          extremeCtx = pose;
+        }
+        if (dir * (extreme - ema) > Math.max(5, exc() * 0.15)) {
+          if (exc() >= ex2.minRom) {
+            phase = "back";
+            turnAt = t;
+            repWorst = worse(repWorst, evalRules("extreme", ctx(extremeCtx ?? pose, extreme)));
+          } else if (dir * (ema - rest) < ex2.minRom * 0.2) {
+            phase = "rest";
+          }
+        }
+      } else if (phase === "back") {
+        if (dir * (ema - extreme) > 0) {
+          extreme = ema;
+          extremeCtx = pose;
+          phase = "out";
+        } else if (dir * (ema - rest) < exc() * 0.3) {
+          completed = {
+            index: results.length + 1,
+            status: repWorst?.status ?? "good",
+            cue: repWorst && repWorst.status !== "good" ? repWorst.cue ?? "Ausf\xFChrung pr\xFCfen" : "Saubere Wiederholung",
+            extreme: Math.round(extreme),
+            outMs: Math.max(0, turnAt - repStart),
+            backMs: Math.max(0, t - turnAt),
+            t
+          };
+          results.push(completed);
+          lastRep = completed;
+          lastRepAt = t;
+          settle = { result: completed, worst: repWorst, best: ema, ctx: pose, since: t, dir };
+          lockedDir = dir;
+          phase = "rest";
+        }
+      }
+      if (phase !== "rest" && t - repStart > REP_TIMEOUT_MS) {
+        phase = "rest";
+        rest = null;
+      }
+    }
+    if (settle && phase === "out" && !completed) finishSettle();
+    const moving = phase !== "rest";
+    if (moving) pushTrail(pose, frame);
+    const live = rest !== null ? evalRules("frame", ctx(pose, ema), !moving) : null;
+    if (moving) repWorst = worse(repWorst, live);
+    let candidate = "good";
+    let cue = null;
+    if (completed) {
+      show(completed.status, completed.cue, true);
+    } else {
+      if (moving) {
+        candidate = live?.status ?? "good";
+        cue = live?.cue ?? null;
+      } else if (lastRep && t - lastRepAt < BANNER_MS) {
+        candidate = lastRep.status;
+        cue = lastRep.cue;
+      } else {
+        candidate = live?.status ?? "good";
+        cue = live?.cue ?? (rest === null ? "Kurz ruhig in der Startposition halten" : null);
+      }
+      if (!ex2.views.includes(pose.view)) {
+        cue = cue ?? (ex2.recommended === "front" ? "Frontal zur Kamera stellen" : "Seitlich zur Kamera stellen");
+        if (candidate === "good") candidate = "ok";
+      }
+      show(candidate, cue);
+    }
+    return { ...base, rep: completed, reps: results.length, lastRep, visible: true, view: pose.view, status: shown, cue: shownCue, phase, ready: rest !== null, metric: Math.round(ema) };
+  }
+  function summary() {
+    finalizeSettle(Infinity);
+    const avg3 = (xs) => xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : null;
+    return {
+      exercise: id,
+      reps: results.length,
+      good: results.filter((r) => r.status === "good").length,
+      ok: results.filter((r) => r.status === "ok").length,
+      bad: results.filter((r) => r.status === "bad").length,
+      avgOutMs: avg3(results.map((r) => r.outMs)),
+      avgBackMs: avg3(results.map((r) => r.backMs)),
+      results: [...results]
+    };
+  }
+  function reset() {
+    ema = rest = null;
+    stableSince = null;
+    phase = "rest";
+    results.length = 0;
+    lastRep = null;
+    lastRepAt = -Infinity;
+    trails = [];
+    settle = null;
+    lockedDir = null;
+    shown = "good";
+    shownCue = null;
+    freeHist.length = 0;
+    scale = null;
+  }
+  return { exercise: ex2, update, summary, reset };
+}
 export {
   ACTIVITIES,
   ACTIVITY_FACTORS,
@@ -3672,6 +4437,9 @@ export {
   EXERCISE_MAP,
   FOODS,
   FOOD_MAP,
+  FORM_EXERCISES,
+  FORM_EXERCISE_MAP,
+  FORM_FOR_EXERCISE,
   GEMINI_API_BASE,
   GEMINI_FALLBACK_MODELS,
   GEMINI_TEXT_MODEL,
@@ -3683,16 +4451,22 @@ export {
   MEAL_ORDER,
   MEAL_PHOTO_SCHEMA,
   MEAL_PHOTO_SYSTEM,
+  MIN_VISIBILITY,
   MUSCLE_GROUP_BUCKETS,
   MUSCLE_LABELS_DE,
   NET_CATEGORIES,
+  NOSE_INDEX,
   OFF_BASE,
   OFF_USER_AGENT,
   PERIOD_DAYS,
+  POSE_INDEX,
+  PoseCtx,
   REPORT_SCHEMA,
+  SKELETON,
   STATUS_DURATION_LABELS,
   STATUS_EMOJIS,
   STATUS_GROUPS,
+  STATUS_LABEL_DE,
   STATUS_MAX_TEXT,
   STATUS_PRESETS,
   STREAK_LABELS_DE,
@@ -3735,6 +4509,7 @@ export {
   computeTrainingStreak,
   countedMet,
   countsAsTraining,
+  createFormAnalyzer,
   dailyBodyFat,
   dailyWeights,
   dateRange,
@@ -3781,6 +4556,7 @@ export {
   isValidBarcode,
   isWorkingSet,
   isoWeekNumber,
+  jointAngle,
   kcalFromMacros,
   kcalPer30Min,
   lastPerformedSets,
@@ -3851,7 +4627,12 @@ export {
   todayISO,
   trainedDates,
   validateNutrients,
+  vdist,
+  vecAngle,
+  vlen,
+  vmid,
   volumeSeries,
+  vsub,
   weekdayIndex,
   weeklyChallenges,
   weeklyQuota,
