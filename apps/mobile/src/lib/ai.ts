@@ -94,7 +94,7 @@ function refundLocal() {
 function deviceRun() {
   const key = activeGeminiKey();
   if (!key) return null;
-  if (!consumeLocal()) throw new AiError(`Tageslimit erreicht (${LOCAL_DAILY_LIMIT} KI-Anfragen) – morgen geht es weiter.`, 'rate_limited');
+  if (!consumeLocal()) throw new AiError(`Tageslimit erreicht (${LOCAL_DAILY_LIMIT} KI-Anfragen). Morgen geht es weiter.`, 'rate_limited');
   return { key, store: deviceStore };
 }
 
@@ -102,7 +102,7 @@ function toAiError(e: unknown): AiError {
   if (e instanceof AiError) return e;
   if (e instanceof GeminiError) {
     if (e.code === 'rate_limited') return new AiError(e.message, 'rate_limited');
-    if (e.code === 'bad_key') return new AiError('Der Gemini-Schlüssel ist ungültig – bitte in Einstellungen → KI neu eintragen.', 'no_key');
+    if (e.code === 'bad_key') return new AiError('Der Gemini-Schlüssel ist ungültig. Bitte unter Einstellungen → KI neu eintragen.', 'no_key');
     // GeminiErrors only come from on-device runs: an unanswered request does not count
     if (['unavailable', 'overloaded', 'timeout', 'not_found'].includes(e.code)) {
       refundLocal();
@@ -110,7 +110,7 @@ function toAiError(e: unknown): AiError {
     }
     return new AiError(e.message, 'failed');
   }
-  if (e instanceof SyntaxError) return new AiError('Die KI-Antwort war unvollständig – bitte erneut versuchen.', 'failed');
+  if (e instanceof SyntaxError) return new AiError('Die KI-Antwort war unvollständig. Bitte erneut versuchen.', 'failed');
   return new AiError(e instanceof Error ? e.message : String(e), 'failed');
 }
 
@@ -118,9 +118,9 @@ function toAiError(e: unknown): AiError {
 /** Google's error text in plain German where we know it. */
 function explainGoogleError(message: string | undefined): string {
   if (!message) return '';
-  if (/API key not valid|API_KEY_INVALID/i.test(message)) return ' Google meldet: Schlüssel ungültig. Alte Schlüssel („AIza…“) lehnt Google seit September 2026 ab – bitte in Google AI Studio einen neuen erstellen (beginnt mit „AQ.“).';
-  if (/has not been used|is disabled|SERVICE_DISABLED/i.test(message)) return ' Google meldet: Die Gemini-API ist für dieses Projekt nicht aktiviert – am einfachsten einen neuen Schlüssel direkt in Google AI Studio erstellen.';
-  if (/referer|referrer|restricted|blocked/i.test(message)) return ' Google meldet: Der Schlüssel ist auf andere Websites/Apps beschränkt – in der Google Cloud Console die Einschränkung entfernen oder einen neuen Schlüssel in AI Studio erstellen.';
+  if (/API key not valid|API_KEY_INVALID/i.test(message)) return ' Google meldet: Schlüssel ungültig. Alte Schlüssel („AIza…“) lehnt Google seit September 2026 ab. Erstell in Google AI Studio einen neuen (beginnt mit „AQ.“).';
+  if (/has not been used|is disabled|SERVICE_DISABLED/i.test(message)) return ' Google meldet: Die Gemini-API ist für dieses Projekt nicht aktiviert. Am einfachsten einen neuen Schlüssel in Google AI Studio erstellen.';
+  if (/referer|referrer|restricted|blocked/i.test(message)) return ' Google meldet: Der Schlüssel ist auf andere Websites/Apps beschränkt. Entferne die Einschränkung in der Google Cloud Console oder erstell einen neuen Schlüssel in AI Studio.';
   if (/location is not supported/i.test(message)) return ' Google meldet: Die Gemini-API ist an diesem Standort nicht verfügbar.';
   return ` Google meldet: ${message}`;
 }
@@ -130,7 +130,7 @@ export async function saveDeviceKey(raw: string): Promise<void> {
   if (!looksLikeGeminiKey(key)) throw new AiError('Das sieht nicht wie ein Gemini-API-Schlüssel aus. Neue Schlüssel beginnen mit „AQ.“, ältere mit „AIza“. Bitte in Google AI Studio auf „Kopieren“ tippen und hier einfügen.', 'failed');
   const check = await geminiCheckKey(key);
   if (check.result === 'invalid') throw new AiError(`Google lehnt diesen Schlüssel ab.${explainGoogleError(check.message)}`, 'failed');
-  if (check.result === 'unavailable') throw new AiError(`Google ist gerade nicht erreichbar – bitte später erneut versuchen.${check.message ? ` (${check.message})` : ''}`, 'unavailable');
+  if (check.result === 'unavailable') throw new AiError(`Google ist gerade nicht erreichbar. Bitte später erneut versuchen.${check.message ? ` (${check.message})` : ''}`, 'unavailable');
   setPrefs({ geminiKey: key, aiBlocks: {} });
 }
 
@@ -152,7 +152,7 @@ export async function refreshSharedKey() {
 export async function shareKeyWithAll() {
   const key = useDB.getState().prefs.geminiKey;
   if (!supabase || !key) throw new AiError('Zuerst einen Schlüssel auf diesem Gerät speichern.', 'failed');
-  if (key.length > 200) throw new AiError('Dieser Schlüssel ist zu lang für die Freigabe – bitte Claude Bescheid geben.', 'failed');
+  if (key.length > 200) throw new AiError('Dieser Schlüssel ist zu lang für die Freigabe.', 'failed');
   const { error } = await supabase.rpc('set_shared_ai_key', { p_key: key });
   if (error) throw new AiError(error.message, 'failed');
   await refreshSharedKey();
@@ -181,7 +181,7 @@ async function invoke<T>(fn: string, body: Record<string, unknown>): Promise<T> 
       setPrefs({ aiKey: { configured: false, hint: null, fallback: false } });
       throw new AiError(payload.error ?? 'Bitte hinterlege einen Gemini-Schlüssel unter Einstellungen → KI.', 'no_key');
     }
-    if (ctx?.status === 429) throw new AiError(payload?.error ?? 'Das KI-Kontingent ist aufgebraucht – bitte später erneut versuchen.', 'rate_limited');
+    if (ctx?.status === 429) throw new AiError(payload?.error ?? 'Das KI-Kontingent ist aufgebraucht. Bitte später erneut versuchen.', 'rate_limited');
     throw new AiError(payload?.error ?? error.message ?? 'KI-Anfrage fehlgeschlagen', 'failed');
   }
   return data as T;

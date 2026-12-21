@@ -52,14 +52,14 @@ export default function AiSettings() {
       <Card variant="accent">
         <Text variant="h3">Kostenlos mit Googles Gratis-Kontingent</Text>
         <Text tone="secondary" style={{ marginTop: 6 }}>
-          Ein Schlüssel reicht für alle: Der Besitzer trägt ihn einmal ein und gibt ihn frei – alle angemeldeten Nutzer verwenden ihn dann automatisch. Pro Person sind höchstens {LOCAL_DAILY_LIMIT} KI-Anfragen am Tag möglich; meldet Google ein erschöpftes Kontingent, sperrt die App die KI sofort bis zum Reset. Ohne KI antwortet der Coach regelbasiert.
+          Ein Schlüssel reicht für alle angemeldeten Nutzer. Pro Person höchstens {LOCAL_DAILY_LIMIT} Anfragen am Tag. Ist Googles Kontingent erschöpft, pausiert die KI bis zum Reset.
         </Text>
       </Card>
 
       <Card testID="ai-key-status">
         {key ? (
           <>
-            <Text variant="bodyMedium">✅ Schlüssel auf diesem Gerät hinterlegt (…{key.slice(-4)})</Text>
+            <Text variant="bodyMedium">Schlüssel auf diesem Gerät (…{key.slice(-4)})</Text>
             <Text variant="small" tone="secondary" style={{ marginTop: spacing.sm }} testID="ai-usage">
               Heute {used} von {LOCAL_DAILY_LIMIT} KI-Anfragen genutzt
             </Text>
@@ -68,7 +68,7 @@ export default function AiSettings() {
             </View>
             {blockedUntil && (
               <Text variant="small" tone="warning" style={{ marginTop: spacing.sm }} testID="ai-blocked">
-                Google-Kontingent erschöpft – KI gesperrt bis {new Date(blockedUntil).toLocaleString('de-DE', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}.
+                Google-Kontingent erschöpft. KI pausiert bis {new Date(blockedUntil).toLocaleString('de-DE', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}.
               </Text>
             )}
             <Button
@@ -85,7 +85,7 @@ export default function AiSettings() {
         ) : shared && !shared.isOwner ? (
           <>
             <Text variant="bodyMedium" testID="ai-shared-active">
-              ✅ KI aktiv über den Schlüssel von {shared.ownerName} – du musst nichts tun.
+              KI aktiv über den Schlüssel von {shared.ownerName}.
             </Text>
             <Text variant="small" tone="secondary" style={{ marginTop: spacing.sm }} testID="ai-usage">
               Heute {used} von {LOCAL_DAILY_LIMIT} KI-Anfragen genutzt
@@ -94,9 +94,9 @@ export default function AiSettings() {
         ) : fallback ? (
           <Text>Die KI läuft über den gemeinsamen Server-Schlüssel. Ein eigener Schlüssel ist optional.</Text>
         ) : !account ? (
-          <Text>Noch keine KI aktiv. Melde dich an (Einstellungen → Konto) – ist ein gemeinsamer Schlüssel freigegeben, nutzt du ihn automatisch.</Text>
+          <Text>Noch keine KI aktiv. Melde dich an, dann nutzt du einen freigegebenen Schlüssel automatisch.</Text>
         ) : (
-          <Text>Noch kein Schlüssel freigegeben – Coach und Wochenbericht laufen ohne KI.</Text>
+          <Text>Noch kein Schlüssel freigegeben. Coach und Wochenbericht laufen ohne KI.</Text>
         )}
       </Card>
 
@@ -106,14 +106,14 @@ export default function AiSettings() {
           {!account ? (
             <>
               <Text tone="secondary" style={{ marginTop: 6 }}>
-                Melde dich an und gib den Schlüssel einmal frei – dann nutzen alle angemeldeten Nutzer die KI automatisch, ohne selbst etwas einzutragen.
+                Melde dich an und gib den Schlüssel frei. Dann nutzen alle angemeldeten Nutzer die KI ohne eigenen Schlüssel.
               </Text>
               <Button title="Konto erstellen / anmelden" variant="secondary" size="sm" style={{ marginTop: spacing.md, alignSelf: 'flex-start' }} onPress={() => router.push('/auth')} />
             </>
           ) : shared?.isOwner ? (
             <>
               <Text tone="secondary" style={{ marginTop: 6 }} testID="ai-share-status">
-                ✅ Freigegeben (…{shared.hint}): Alle angemeldeten Nutzer verwenden deinen Schlüssel automatisch. Jede Person hat höchstens {LOCAL_DAILY_LIMIT} Anfragen am Tag.
+                Freigegeben (…{shared.hint}). Alle angemeldeten Nutzer verwenden deinen Schlüssel.
               </Text>
               <Button
                 title="Freigabe beenden"
@@ -136,7 +136,7 @@ export default function AiSettings() {
           ) : (
             <>
               <Text tone="secondary" style={{ marginTop: 6 }}>
-                Einmal tippen – alle angemeldeten Nutzer verwenden dann deinen Schlüssel automatisch (je höchstens {LOCAL_DAILY_LIMIT} Anfragen pro Tag).
+                Alle angemeldeten Nutzer verwenden dann deinen Schlüssel.
               </Text>
               <Button
                 title="Für alle Nutzer freigeben"
@@ -162,9 +162,9 @@ export default function AiSettings() {
       )}
 
       <Card>
-        <Text variant="h3">So geht's (2 Minuten)</Text>
+        <Text variant="h3">Schlüssel einrichten</Text>
         <Text tone="secondary" style={{ marginTop: 6 }}>
-          1. Google AI Studio öffnen und mit dem Google-Konto anmelden.{'\n'}2. „API-Schlüssel erstellen“ tippen und kopieren (neue Schlüssel beginnen mit „AQ.“). Kein Zahlungsmittel hinterlegen.{'\n'}3. Hier einfügen, speichern und „Für alle Nutzer freigeben“ tippen – fertig.
+          1. Google AI Studio öffnen und mit dem Google-Konto anmelden.{'\n'}2. „API-Schlüssel erstellen“ tippen und kopieren (neue Schlüssel beginnen mit „AQ.“). Kein Zahlungsmittel hinterlegen.{'\n'}3. Hier einfügen, speichern und „Für alle Nutzer freigeben“ tippen.
         </Text>
         <Button title="Google AI Studio öffnen" icon="open-outline" variant="secondary" style={{ marginTop: spacing.md }} onPress={() => Linking.openURL(AI_STUDIO)} />
         <Input
@@ -189,7 +189,7 @@ export default function AiSettings() {
       </Card>
 
       <Text variant="small" tone="muted">
-        Datenschutz: Anfragen gehen direkt von diesem Gerät an Google Gemini und enthalten deine Trainings- und Ernährungszahlen bzw. – nur nach Einwilligung – verkleinerte Fotos. Für Nutzer in der EU gelten laut Google auch im Gratis-Kontingent die Datenschutzregeln der bezahlten Dienste.
+        Datenschutz: Anfragen gehen direkt an Google Gemini. Sie enthalten deine Trainings- und Ernährungszahlen und, nur mit deiner Einwilligung, verkleinerte Fotos.
       </Text>
     </Screen>
   );

@@ -14,7 +14,7 @@ export function answerOffline(ctx: CoachContext, question: string): string {
 
   if (ctx.today_plan && has('heute', 'trainier', 'workout', 'plan') && !has('protein', 'kalorie', 'gewicht', 'schritt')) {
     const tp = ctx.today_plan;
-    if (tp.done) return `Dein Training (${tp.name}) ist für heute erledigt ✅. Jetzt zählen Regeneration, Protein und Schlaf.`;
+    if (tp.done) return `Dein Training (${tp.name}) ist für heute erledigt. Jetzt zählen Regeneration, Protein und Schlaf.`;
     lines.push(tp.is_training_day ? `Heute steht **${tp.name}** an:` : `Heute ist laut Plan Ruhetag. Wenn du trotzdem trainieren möchtest, wäre **${tp.name}** als Nächstes dran:`);
     for (const e of tp.exercises) lines.push(`• ${e.exercise}: ${e.target}`);
     lines.push('Die Ziele basieren auf deinem letzten Training (Doppelprogression: erst Wiederholungen, dann Gewicht).');
@@ -27,19 +27,19 @@ export function answerOffline(ctx: CoachContext, question: string): string {
     if (lift.last_date) lines.push(`Zuletzt (${lift.last_date}): ${lift.last_sets}.`);
     if (lift.best_e1rm) lines.push(`Bestes geschätztes 1RM: ${formatNumberDE(lift.best_e1rm)} kg.`);
     lines.push(`Vorschlag fürs nächste Training: ${lift.next_suggestion}.`);
-    if (lift.plateau) lines.push('Seit einigen Einheiten stagniert die Leistung – eine leichtere Woche oder ein anderer Wiederholungsbereich kann helfen.');
+    if (lift.plateau) lines.push('Seit einigen Einheiten stagniert die Leistung. Eine leichtere Woche oder ein anderer Wiederholungsbereich kann helfen.');
     return lines.join('\n');
   }
 
   if (has('lauf', 'jogg', 'renn', 'ems', 'cardio', 'ausdauer', 'spazier', 'verbrannt', 'verbrauch', 'aktivit', 'sport', 'rad', 'schwimm', 'fussball', 'fußball')) {
     const c = ctx.cardio_28_days;
-    if (!c.sessions) return 'In den letzten 4 Wochen ist noch keine Aktivität eingetragen. Unter Training → „Aktivitäten & Sport“ findest du über 80 Sportarten und Alltagsaktivitäten – der Kalorienverbrauch wird automatisch berechnet.';
+    if (!c.sessions) return 'In den letzten 4 Wochen ist noch keine Aktivität eingetragen. Unter Training → „Aktivitäten & Sport“ findest du über 80 Sportarten und Alltagsaktivitäten. Den Verbrauch rechnet die App aus.';
     lines.push(`Letzte 4 Wochen: ${c.sessions} Einheiten, ${c.minutes} Minuten${c.km ? `, ${formatNumberDE(c.km)} km` : ''}, ca. ${formatNumberDE(c.kcal, 0)} kcal verbrannt.`);
     const parts = Object.entries(c.by_activity).map(([k, v]) => `${k} ${v}×`);
     if (parts.length) lines.push(`Verteilung: ${parts.join(', ')}.`);
     if (c.last) lines.push(`Zuletzt: ${c.last}.`);
     if (ctx.today_status.cardio_kcal_today) lines.push(`Heute bisher: ${ctx.today_status.cardio_kcal_today} kcal durch Aktivität.`);
-    lines.push('Die Werte sind Schätzungen (MET-Methode nach dem Compendium of Physical Activities, EMS nach Studienwerten) – ideal für den Verlauf.');
+    lines.push('Die Werte sind Schätzungen (MET-Methode nach dem Compendium of Physical Activities, EMS nach Studienwerten). Für den Verlauf reicht das.');
     return lines.join('\n');
   }
 
@@ -47,7 +47,7 @@ export function answerOffline(ctx: CoachContext, question: string): string {
     const t = ctx.today_status;
     lines.push(`Heute: ${formatNumberDE(t.protein_eaten, 0)} g von ${ctx.profile.targets.protein_g} g Protein.`);
     if (t.protein_remaining > 0) lines.push(`Es fehlen noch ${formatNumberDE(t.protein_remaining, 0)} g. ${proteinIdea(t.protein_remaining)}`);
-    else lines.push('Ziel erreicht – stark! ✅');
+    else lines.push('Ziel erreicht.');
     if (ctx.last_28_days.avg_protein_logged_days !== null)
       lines.push(`Ø der letzten 4 Wochen (getrackte Tage): ${ctx.last_28_days.avg_protein_logged_days} g.`);
     return lines.join('\n');
@@ -55,7 +55,7 @@ export function answerOffline(ctx: CoachContext, question: string): string {
 
   if (has('kalorie', 'kcal', 'essen', 'ernaehrung', 'hunger')) {
     const t = ctx.today_status;
-    lines.push(`Heute gegessen: ${formatNumberDE(t.kcal_eaten, 0)} kcal – noch ${formatNumberDE(t.kcal_remaining, 0)} kcal bis zu deinem Ziel von ${formatNumberDE(ctx.profile.targets.kcal, 0)} kcal.`);
+    lines.push(`Heute gegessen: ${formatNumberDE(t.kcal_eaten, 0)} kcal, noch ${formatNumberDE(t.kcal_remaining, 0)} kcal bis zu deinem Ziel von ${formatNumberDE(ctx.profile.targets.kcal, 0)} kcal.`);
     if (ctx.last_28_days.avg_kcal_logged_days !== null)
       lines.push(`Ø der getrackten Tage (28 Tage): ${formatNumberDE(ctx.last_28_days.avg_kcal_logged_days, 0)} kcal an ${ctx.last_28_days.days_nutrition_logged} Tagen.`);
     if (has('hunger')) lines.push('Gegen Hunger helfen viel Protein, Gemüse, Ballaststoffe und ausreichend Wasser. Volumenreiche Lebensmittel (Gemüse, Beeren, Kartoffeln) sättigen bei wenigen Kalorien.');
@@ -64,7 +64,7 @@ export function answerOffline(ctx: CoachContext, question: string): string {
 
   if (has('gewicht', 'abnehm', 'zunehm', 'waage', 'trend')) {
     const w = ctx.weight;
-    if (w.latest === null) return 'Ich habe noch keine Gewichtsdaten. Trag dein Gewicht 3–4× pro Woche morgens ein – dann berechne ich deinen Trend.';
+    if (w.latest === null) return 'Ich habe noch keine Gewichtsdaten. Trag dein Gewicht 3–4× pro Woche morgens ein, dann berechne ich deinen Trend.';
     lines.push(`Letzte Messung: ${formatNumberDE(w.latest)} kg (${w.latest_date}).`);
     if (w.avg_7d !== null) lines.push(`7-Tage-Schnitt: ${formatNumberDE(w.avg_7d)} kg${w.avg_prev_7d !== null ? ` (Vorwoche ${formatNumberDE(w.avg_prev_7d)} kg)` : ''}.`);
     if (w.weekly_rate_30d !== null)
@@ -83,7 +83,7 @@ export function answerOffline(ctx: CoachContext, question: string): string {
   if (has('plateau', 'stagn', 'fortschritt', 'steiger', 'training', 'gewichte')) {
     if (!ctx.key_lifts.length) return 'Sobald du ein paar Trainings geloggt hast, gebe ich dir konkrete Gewichts- und Wiederholungsziele.';
     lines.push('Deine nächsten Ziele:');
-    for (const l of ctx.key_lifts) lines.push(`• ${l.exercise}: ${l.next_suggestion}${l.plateau ? ' (Plateau – Variation/Deload prüfen)' : ''}`);
+    for (const l of ctx.key_lifts) lines.push(`• ${l.exercise}: ${l.next_suggestion}${l.plateau ? ' (Plateau: Variation oder Deload prüfen)' : ''}`);
     lines.push(`Trainings in den letzten 4 Wochen: ${ctx.last_28_days.workouts} (Ø ${formatNumberDE(ctx.last_28_days.avg_workouts_per_week)}/Woche bei Plan ${ctx.profile.training_days_per_week}).`);
     return lines.join('\n');
   }
@@ -94,7 +94,7 @@ export function answerOffline(ctx: CoachContext, question: string): string {
 
   // default: short status overview
   lines.push('Hier dein aktueller Stand:');
-  lines.push(`• Heute: ${formatNumberDE(ctx.today_status.kcal_remaining, 0)} kcal und ${formatNumberDE(Math.max(0, ctx.today_status.protein_remaining), 0)} g Protein offen${ctx.today_status.workout_done ? ', Training erledigt ✅' : ''}.`);
+  lines.push(`• Heute: ${formatNumberDE(ctx.today_status.kcal_remaining, 0)} kcal und ${formatNumberDE(Math.max(0, ctx.today_status.protein_remaining), 0)} g Protein offen${ctx.today_status.workout_done ? ', Training erledigt' : ''}.`);
   lines.push(`• 4 Wochen: ${ctx.last_28_days.workouts} Trainings, Ernährung an ${ctx.last_28_days.days_nutrition_logged} Tagen getrackt.`);
   if (ctx.data_gaps.length) lines.push(`• Datenlücken: ${ctx.data_gaps.join('; ')}.`);
   lines.push('Frag mich z. B. nach Protein, Kalorien, Gewichtstrend, Schritten oder einer Übung wie „Bankdrücken".');

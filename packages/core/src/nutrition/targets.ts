@@ -197,7 +197,7 @@ export function adaptiveCalorieAdjustment(params: {
   adjust = Math.max(-250, Math.min(250, adjust));
   adjust = Math.round(adjust / 25) * 25;
   if (adjust === 0) return null;
-  const confidence = loggingCompleteness >= 0.8 ? '' : ' (Hinweis: Ernährungsprotokoll lückenhaft – Empfehlung mit Vorsicht)';
+  const confidence = loggingCompleteness >= 0.8 ? '' : ' (Hinweis: Ernährungsprotokoll lückenhaft, Empfehlung mit Vorsicht)';
   const dir = adjust < 0 ? 'senken' : 'erhöhen';
   return {
     adjustKcal: adjust,

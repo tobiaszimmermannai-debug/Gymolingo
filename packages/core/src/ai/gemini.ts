@@ -111,8 +111,8 @@ export async function geminiGenerate(key: string, p: GenerateParams, cfg: Gemini
       p.timeoutMs ?? 45000,
     );
   } catch (e) {
-    if (e instanceof Error && e.name === 'AbortError') throw new GeminiError('Die Google-KI hat zu lange gebraucht – bitte erneut versuchen.', 504, 'timeout');
-    throw new GeminiError(`Keine Verbindung zur Google-KI – bist du online? (${e instanceof Error ? e.message || e.name : 'Netzwerk'})`, 502, 'unavailable');
+    if (e instanceof Error && e.name === 'AbortError') throw new GeminiError('Die Google-KI hat zu lange gebraucht. Bitte erneut versuchen.', 504, 'timeout');
+    throw new GeminiError(`Keine Verbindung zur Google-KI. Bist du online? (${e instanceof Error ? e.message || e.name : 'Netzwerk'})`, 502, 'unavailable');
   }
   const body = (await res.json().catch(() => ({}))) as {
     error?: { message?: string; details?: unknown };
@@ -125,7 +125,7 @@ export async function geminiGenerate(key: string, p: GenerateParams, cfg: Gemini
     if (res.status === 429) {
       const info = rateLimitInfo(body.error?.details);
       throw new GeminiError(
-        info.daily ? 'Das kostenlose KI-Tageskontingent ist aufgebraucht – die KI ist bis morgen gesperrt.' : 'Das KI-Kontingent ist gerade ausgeschöpft – bitte in einer Minute erneut versuchen.',
+        info.daily ? 'Das kostenlose KI-Tageskontingent ist aufgebraucht. Die KI pausiert bis morgen.' : 'Das KI-Kontingent ist gerade ausgeschöpft. Bitte in einer Minute erneut versuchen.',
         429,
         'rate_limited',
         info.retryAfterSec,
@@ -135,7 +135,7 @@ export async function geminiGenerate(key: string, p: GenerateParams, cfg: Gemini
     if (res.status === 401 || res.status === 403 || /API key/i.test(msg)) throw new GeminiError('Der Gemini-Schlüssel ist ungültig.', 503, 'bad_key');
     if (res.status === 400) throw new GeminiError(`Ungültige KI-Anfrage: ${msg}`, 400, 'bad_request');
     if (res.status === 404) throw new GeminiError(`KI-Modell ${p.model} ist bei Google nicht verfügbar.`, 502, 'not_found');
-    if (res.status >= 500) throw new GeminiError(`Die Google-KI ist gerade überlastet (hohe Nachfrage) – bitte in ein paar Minuten erneut versuchen. (${res.status})`, 503, 'overloaded');
+    if (res.status >= 500) throw new GeminiError(`Die Google-KI ist gerade überlastet (hohe Nachfrage). Bitte in ein paar Minuten erneut versuchen. (${res.status})`, 503, 'overloaded');
     throw new GeminiError(`KI-Dienst nicht erreichbar (${res.status}: ${msg}).`, 502, 'unavailable');
   }
   const used = body.modelVersion ?? p.model;
@@ -231,7 +231,7 @@ export async function geminiGuarded(key: string, models: string[], p: Omit<Gener
       }
     }
   }
-  throw last ?? new GeminiError('Das kostenlose KI-Kontingent ist aufgebraucht – die KI ist vorübergehend gesperrt.', 429, 'rate_limited', 60, true);
+  throw last ?? new GeminiError('Das kostenlose KI-Kontingent ist aufgebraucht. Die KI pausiert vorübergehend.', 429, 'rate_limited', 60, true);
 }
 
 export function describeGeminiError(e: unknown): { status: number; message: string } {

@@ -31,11 +31,11 @@ export default function PickActivity() {
       <Input placeholder="Suchen, z. B. Fußball, Staubsaugen, Sex …" value={q} onChangeText={setQ} autoCorrect={false} testID="activity-search" />
       <ChipGroup options={FILTERS} value={filter} onChange={(v) => setFilter(v as Filter)} testIDPrefix="activity-filter" />
       <Text variant="small" tone="muted">
-        Werte für 30 Minuten bei mittlerer Intensität und {formatNumberDE(weight, 1)} kg. Bei Alltag, Haushalt und Garten zählt nur der Mehrverbrauch gegenüber Ruhe.
+        kcal für 30 Minuten, mittlere Intensität, {formatNumberDE(weight, 1)} kg.
       </Text>
       {groups.length === 0 && (
         <Card>
-          <Text tone="secondary">Nichts gefunden – nimm „Sonstige Aktivität“ und trag den Namen als Notiz ein.</Text>
+          <Text tone="secondary">Nichts gefunden. Nimm „Sonstige Aktivität“ und schreib den Namen in die Notiz.</Text>
         </Card>
       )}
       {groups.map(([cat, items]) => (

@@ -16,8 +16,8 @@ const DURATIONS = (Object.keys(STATUS_DURATION_LABELS) as StatusDuration[]).map(
 
 const SYNC_MSG: Record<Exclude<StatusSync, 'synced'>, string> = {
   local: 'Gespeichert. Melde dich an, damit deine Freunde deinen Status sehen.',
-  needs_update: 'Gespeichert – deine Freunde sehen ihn, sobald das Datenbank-Update (Supabase) eingespielt ist.',
-  error: 'Gespeichert – wird übertragen, sobald du wieder online bist.',
+  needs_update: 'Gespeichert. Freunde sehen ihn nach dem Datenbank-Update.',
+  error: 'Gespeichert. Wird übertragen, sobald du online bist.',
 };
 
 /** Fun status for friends: pick a sport meme or write your own. */
@@ -65,7 +65,7 @@ export default function StatusScreen() {
           </>
         ) : (
           <Text tone="secondary" style={{ marginTop: 4 }}>
-            Noch kein Status – such dir unten einen Spruch aus.
+            Noch kein Status. Such dir unten einen aus.
           </Text>
         )}
       </Card>

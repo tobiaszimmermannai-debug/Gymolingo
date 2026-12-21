@@ -66,7 +66,7 @@ export default function Scan() {
         </Card>
       )}
 
-      <Input testID="barcode-input" label="Barcode manuell eingeben" value={code} onChangeText={setCode} keyboardType="number-pad" placeholder="z. B. 4000417025005" error={code.length >= 8 && !isValidBarcode(code) ? 'Prüfziffer passt nicht – bitte Nummer kontrollieren.' : null} />
+      <Input testID="barcode-input" label="Barcode manuell eingeben" value={code} onChangeText={setCode} keyboardType="number-pad" placeholder="z. B. 4000417025005" error={code.length >= 8 && !isValidBarcode(code) ? 'Prüfziffer passt nicht. Bitte Nummer kontrollieren.' : null} />
       <Button title="Suchen" onPress={() => handle(code)} disabled={code.replace(/\D/g, '').length < 8} testID="barcode-search" />
 
       {status === 'loading' && <ActivityIndicator color={colors.accent} />}
@@ -74,7 +74,7 @@ export default function Scan() {
         <Card variant="outline" testID="barcode-notfound">
           <Text variant="bodyMedium">Produkt nicht gefunden</Text>
           <Text variant="small" tone="secondary" style={{ marginTop: 4 }}>
-            {code} ist (noch) nicht in Open Food Facts. Lege es mit den Werten von der Verpackung an – beim nächsten Scan wird es direkt erkannt.
+            {code} ist (noch) nicht in Open Food Facts. Leg es mit den Werten von der Verpackung an. Beim nächsten Scan wird es erkannt.
           </Text>
           <Button title="Produkt anlegen" style={{ marginTop: spacing.md }} onPress={() => router.replace(`/nutrition/custom-food?date=${date}&meal=${meal}&barcode=${code}`)} />
         </Card>

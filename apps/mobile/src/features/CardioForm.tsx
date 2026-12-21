@@ -59,7 +59,7 @@ export function CardioForm({ initialActivity, existing }: { initialActivity?: Ca
           <View style={{ flex: 1 }}>
             <Text variant="h3">{def.label}</Text>
             <Text variant="small" tone="secondary">
-              {def.training ? 'Zählt als Trainingstag' : net ? 'Alltagsaktivität – zählt den Mehrverbrauch' : 'Aktivität'}
+              {def.training ? 'Zählt als Trainingstag' : net ? 'Alltagsaktivität' : 'Aktivität'}
             </Text>
           </View>
           {!existing && <Button title="Ändern" size="sm" variant="ghost" onPress={() => router.replace('/cardio/pick')} testID="cardio-change" />}
@@ -100,9 +100,9 @@ export function CardioForm({ initialActivity, existing }: { initialActivity?: Ca
         )}
         <Text variant="small" tone="secondary" style={{ marginTop: 6 }}>
           {isEms
-            ? `EMS-Studien messen ca. 70–150 kcal pro 20 Minuten; danach kann der Grundumsatz für einige Stunden erhöht sein. Berechnet mit ${formatNumberDE(weight, 1)} kg Körpergewicht.`
+            ? `Studien messen ca. 70–150 kcal pro 20 Minuten EMS. Berechnet mit ${formatNumberDE(weight, 1)} kg.`
             : net
-              ? `Nur der Mehrverbrauch gegenüber Ruhe zählt – normaler Alltag steckt schon in deinem Kalorienbedarf. MET-Werte nach dem Compendium of Physical Activities, ${formatNumberDE(weight, 1)} kg Körpergewicht.`
+              ? `Zählt nur den Mehrverbrauch gegenüber Ruhe, normaler Alltag steckt schon im Kalorienbedarf. Berechnet mit ${formatNumberDE(weight, 1)} kg.`
               : `Berechnet nach MET-Werten (Compendium of Physical Activities${SPEED_BASED.includes(activity) ? (dist ? ', Tempo aus Distanz und Dauer' : ', typisches Tempo für die Stufe') : ''}) und ${formatNumberDE(weight, 1)} kg Körpergewicht.`}
         </Text>
       </Card>

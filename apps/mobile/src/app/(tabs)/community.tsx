@@ -46,15 +46,15 @@ export default function Community() {
     return (
       <Screen title="Community" tabBarPadding testID="community-screen">
         <Card variant="accent">
-          <Text variant="h2">Gemeinsam dranbleiben 🤝</Text>
+          <Text variant="h2">Gemeinsam dranbleiben</Text>
           <Text tone="secondary" style={{ marginTop: 6 }}>
-            Freunde hinzufügen, wöchentliche Ranglisten, private Challenges und Vergleiche der Zielerfüllung. Du bestimmst selbst, was geteilt wird – Gewicht, Körperfett, Ernährung und Fotos bleiben standardmäßig privat.
+            Ranglisten, Challenges und Status mit Freunden. Gewicht, Ernährung und Fotos bleiben privat.
           </Text>
           {isBackendConfigured ? (
             <Button title="Kostenloses Konto erstellen" style={{ marginTop: spacing.md }} onPress={() => router.push('/auth?mode=signup')} testID="community-signup" />
           ) : (
             <Text variant="small" tone="muted" style={{ marginTop: spacing.md }}>
-              Diese Installation läuft ohne Server (lokaler Modus). Für die Community muss ein Supabase-Projekt verbunden werden (siehe README – der Free-Plan reicht).
+              Lokaler Modus ohne Server. Die Community braucht ein verbundenes Supabase-Projekt.
             </Text>
           )}
           <Button title="App mit Freunden teilen" icon="share-social-outline" variant="secondary" style={{ marginTop: spacing.sm }} onPress={() => router.push('/community/invite')} testID="open-invite" />
@@ -278,11 +278,11 @@ function Friends() {
     <>
       <Card variant="accent" padding={spacing.md} onPress={() => router.push('/community/invite')} testID="invite-card" accessibilityLabel="Freunde einladen">
         <Row>
-          <Text variant="h2">📲</Text>
+          <Ionicons name="person-add-outline" size={22} color={colors.accent} />
           <View style={{ flex: 1 }}>
             <Text variant="bodyMedium">Freunde einladen</Text>
             <Text variant="small" tone="secondary">
-              Per WhatsApp, Link oder QR-Code – ihr seid sofort befreundet
+              Per WhatsApp, Link oder QR-Code
             </Text>
           </View>
           <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
@@ -412,7 +412,7 @@ function Challenges() {
       {list === null && !err && <ActivityIndicator color={colors.accent} />}
       {list?.length === 0 && (
         <Text variant="small" tone="muted">
-          Noch keine Challenges. Fordere deine Freunde heraus – z. B. „Wer schafft diese Woche die meisten Schritte?"
+          Noch keine Challenges. Wer schafft diese Woche die meisten Schritte?
         </Text>
       )}
       {list?.map((c) => {

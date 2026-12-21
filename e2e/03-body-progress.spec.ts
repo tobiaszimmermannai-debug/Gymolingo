@@ -20,7 +20,7 @@ test('evening check-in stores steps, closes the day and updates streaks', async 
   await page.getByTestId('task-checkin').click();
   await expect(page.getByTestId('checkin-screen')).toBeVisible();
   await page.getByTestId('submit-checkin').click();
-  await expect(page.getByText('Trage deine Schritte ein')).toBeVisible();
+  await expect(page.getByText('Trag deine Schritte ein')).toBeVisible();
   await page.getByTestId('steps-input').fill('11234');
   await page.getByLabel('Stimmung 4 von 5').click();
   await page.getByLabel('Energie 3 von 5').click();

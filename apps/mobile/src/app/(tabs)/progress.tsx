@@ -69,7 +69,7 @@ export default function Progress() {
         <Kpi label="Volumen" value={`${formatNumberDE(cur.volumeKg / 1000, 1)} t`} delta={pctChange(cur.volumeKg, prev.volumeKg)} deltaText={pct(pctChange(cur.volumeKg, prev.volumeKg))} />
         <Kpi label="Kraft (e1RM)" value={pr.strength.pct === null ? '–' : formatSigned(pr.strength.pct, 1, '%')} delta={pr.strength.pct} deltaText={pr.strength.pct === null ? 'zu wenig Vergleichsdaten' : `${pr.strength.exercises.length} Übungen`} />
         <Kpi
-          label="Ausdauer & EMS"
+          label="Aktivitäten"
           value={cur.cardioSessions ? `${cur.cardioSessions}×` : '–'}
           delta={cur.cardioKcal - prev.cardioKcal || null}
           deltaText={cur.cardioSessions ? `${cur.cardioKm ? `${formatNumberDE(cur.cardioKm, 1)} km · ` : ''}${formatNumberDE(cur.cardioKcal, 0)} kcal` : 'noch nichts eingetragen'}

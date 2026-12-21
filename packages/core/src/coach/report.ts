@@ -233,7 +233,7 @@ export function buildRecommendations(s: WeeklyReportStats, data: UserData): Reco
       id: 'log-more',
       area: 'nutrition',
       title: 'Ernährung an mehr Tagen tracken',
-      text: `Diese Woche waren ${s.nutrition.daysLogged} von 7 Tagen vollständig getrackt. Ziel: mindestens 5 Tage – dann werden Kalorien- und Proteinempfehlungen deutlich genauer. Tipp: Nutze „Mahlzeit wiederholen" für Standard-Frühstücke.`,
+      text: `Diese Woche waren ${s.nutrition.daysLogged} von 7 Tagen vollständig getrackt. Ab 5 Tagen werden Kalorien- und Proteinempfehlungen deutlich genauer. Tipp: Nutze „Mahlzeit wiederholen" für Standard-Frühstücke.`,
       priority: 70 - s.nutrition.daysLogged * 5,
     });
   }
@@ -254,7 +254,7 @@ export function buildRecommendations(s: WeeklyReportStats, data: UserData): Reco
       id: 'adherence',
       area: 'consistency',
       title: 'Trainingstermine fest einplanen',
-      text: `${s.consistency.workoutsDone} von ${s.consistency.workoutsPlanned} geplanten Einheiten absolviert. Lege für nächste Woche konkrete Tage und Uhrzeiten fest – die Erinnerung vor dem Training hilft dabei. Lieber eine kürzere Einheit als keine.`,
+      text: `${s.consistency.workoutsDone} von ${s.consistency.workoutsPlanned} geplanten Einheiten absolviert. Leg für nächste Woche feste Tage und Uhrzeiten fest. Lieber eine kürzere Einheit als keine.`,
       priority: 55 + (100 - s.consistency.adherencePct) / 4,
     });
   }
@@ -282,7 +282,7 @@ export function buildRecommendations(s: WeeklyReportStats, data: UserData): Reco
       id: 'weigh-more',
       area: 'weight',
       title: '3–4× pro Woche wiegen',
-      text: `Diese Woche ${s.weight.daysLogged} Messungen. Tägliche Schwankungen von 0,5–1,5 kg sind normal (Wasser, Salz, Kohlenhydrate) – erst mehrere Messungen ergeben einen verlässlichen 7-Tage-Schnitt.`,
+      text: `Diese Woche ${s.weight.daysLogged} Messungen. Tägliche Schwankungen von 0,5–1,5 kg sind normal (Wasser, Salz, Kohlenhydrate). Erst mehrere Messungen ergeben einen verlässlichen 7-Tage-Schnitt.`,
       priority: 35,
     });
   }
@@ -347,7 +347,7 @@ export function buildRecommendations(s: WeeklyReportStats, data: UserData): Reco
       id: 'keep-going',
       area: 'training',
       title: `Weiter progressiv steigern: ${exerciseName(main)}`,
-      text: `Halte dich an die Zielvorgaben im Training: erst Wiederholungen bis zum oberen Ende des Bereichs, dann Gewicht erhöhen. Konstanz ist dein größter Hebel.`,
+      text: `Halte dich an die Zielvorgaben im Training: erst Wiederholungen bis zum oberen Ende des Bereichs, dann Gewicht erhöhen. Konstanz bringt am meisten.`,
       priority: 10,
     });
   }
@@ -430,7 +430,7 @@ export function renderWeeklyReportText(s: WeeklyReportStats): { title: string; s
   });
   sections.push({
     heading: '6. Erfolge',
-    body: s.achievements.length ? s.achievements.map((a) => `• ${a}`).join('\n') : 'Jede erfasste Einheit zählt – nächste Woche holst du dir die ersten Erfolge.',
+    body: s.achievements.length ? s.achievements.map((a) => `• ${a}`).join('\n') : 'Noch keine Erfolge diese Woche.',
   });
   sections.push({
     heading: '7. Empfehlungen für nächste Woche',

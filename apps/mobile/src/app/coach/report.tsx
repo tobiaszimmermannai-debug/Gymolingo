@@ -39,7 +39,7 @@ export default function WeeklyReport() {
       </Row>
       {week === current && (
         <Text variant="small" tone="muted" align="center">
-          Laufende Woche – der Bericht aktualisiert sich bis Sonntag.
+          Laufende Woche. Der Bericht aktualisiert sich bis Sonntag.
         </Text>
       )}
       {busy && !report && <Text tone="secondary">Bericht wird erstellt …</Text>}
@@ -47,7 +47,7 @@ export default function WeeklyReport() {
         <Card padding={spacing.lg} testID="report-empty">
           <Text variant="h3">Noch nichts zu berichten</Text>
           <Text tone="secondary" style={{ marginTop: 6 }}>
-            In dieser Woche wurden keine Trainings, Mahlzeiten, Gewichte oder Schritte eingetragen. Sobald du etwas erfasst, entsteht der Bericht automatisch – jeden Sonntag für die ganze Woche.
+            Diese Woche ist noch nichts eingetragen. Der Bericht entsteht automatisch, sobald du etwas erfasst.
           </Text>
         </Card>
       )}

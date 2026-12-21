@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 import { router } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import {
   ACTIVITY_LABELS_DE,
@@ -33,11 +34,11 @@ import { requestNotificationPermission } from '@/lib/notifications';
 type Step = 'welcome' | 'basics' | 'experience' | 'goal' | 'training' | 'activity' | 'diet' | 'targets' | 'plan' | 'reminders';
 const STEPS: Step[] = ['welcome', 'basics', 'experience', 'goal', 'training', 'activity', 'diet', 'targets', 'plan', 'reminders'];
 
-const GOALS: { value: Goal; title: string; text: string; icon: string }[] = [
-  { value: 'muscle_gain', title: 'Muskelaufbau', text: 'Mehr Muskelmasse mit leichtem Kalorienüberschuss', icon: '💪' },
-  { value: 'fat_loss', title: 'Fettabbau', text: 'Körperfett reduzieren, Muskeln erhalten', icon: '🔥' },
-  { value: 'recomposition', title: 'Recomposition', text: 'Gleichzeitig Fett verlieren und Muskeln aufbauen', icon: '⚖️' },
-  { value: 'strength', title: 'Kraftsteigerung', text: 'Stärker werden in den Grundübungen', icon: '🏋️' },
+const GOALS: { value: Goal; title: string; text: string }[] = [
+  { value: 'muscle_gain', title: 'Muskelaufbau', text: 'Mehr Muskelmasse mit leichtem Kalorienüberschuss' },
+  { value: 'fat_loss', title: 'Fettabbau', text: 'Körperfett reduzieren, Muskeln erhalten' },
+  { value: 'recomposition', title: 'Recomposition', text: 'Gleichzeitig Fett verlieren und Muskeln aufbauen' },
+  { value: 'strength', title: 'Kraftsteigerung', text: 'Stärker werden in den Grundübungen' },
 ];
 
 const ALLERGENS = [
@@ -170,10 +171,10 @@ export default function Onboarding() {
             </View>
             <Text variant="display">Gymolingo</Text>
             <Text variant="h3" tone="secondary" style={{ fontFamily: 'Inter_500Medium' }}>
-              Dein Coach für Training, Ernährung und Fortschritt. Jeden Tag wissen, was zu tun ist.
+              Training, Ernährung und Fortschritt an einem Ort.
             </Text>
             <View style={{ gap: spacing.sm, marginTop: spacing.lg }}>
-              {['Intelligente Gewichtsvorschläge für jedes Training', 'Kalorien & Protein mit deutscher Lebensmitteldatenbank', 'Streaks, Challenges und ein KI-Coach, der deine echten Daten kennt'].map((t) => (
+              {['Gewichtsvorschläge für jedes Training', 'Kalorien und Protein mit deutscher Lebensmitteldatenbank', 'Serien, Challenges und ein Coach, der deine Daten kennt'].map((t) => (
                 <Row key={t} gap={spacing.sm}>
                   <Text tone="accent">✓</Text>
                   <Text tone="secondary" style={{ flex: 1 }}>
@@ -251,7 +252,7 @@ export default function Onboarding() {
         <>
           <Heading title="Was ist dein Hauptziel?" text="Du kannst es jederzeit ändern." />
           {GOALS.map((g) => (
-            <SelectCard key={g.value} testID={`goal-${g.value}`} selected={goal === g.value} title={`${g.icon}  ${g.title}`} text={g.text} onPress={() => setGoal(g.value)} />
+            <SelectCard key={g.value} testID={`goal-${g.value}`} selected={goal === g.value} title={g.title} text={g.text} onPress={() => setGoal(g.value)} />
           ))}
           <Input label="Zielgewicht (optional)" value={goalWeight} onChangeText={setGoalWeight} keyboardType="decimal-pad" suffix="kg" error={errors.goalWeight} />
         </>
@@ -315,7 +316,7 @@ export default function Onboarding() {
 
       {step === 'activity' && (
         <>
-          <Heading title="Wie aktiv ist dein Alltag?" text="Ohne Training – Beruf, Wege, Freizeit." />
+          <Heading title="Wie aktiv ist dein Alltag?" text="Ohne Training: Beruf, Wege, Freizeit." />
           {(Object.keys(ACTIVITY_LABELS_DE) as ActivityLevel[]).map((a) => (
             <SelectCard key={a} testID={`activity-${a}`} selected={activity === a} title={ACTIVITY_LABELS_DE[a].split(' (')[0]} text={ACTIVITY_LABELS_DE[a].match(/\((.*)\)/)?.[1] ?? ''} onPress={() => setActivity(a)} />
           ))}
@@ -346,7 +347,7 @@ export default function Onboarding() {
 
       {step === 'targets' && targets && (
         <>
-          <Heading title="Deine Startwerte" text="Berechnet aus deinen Angaben – die App passt sie später an deinen echten Verlauf an." />
+          <Heading title="Deine Startwerte" text="Aus deinen Angaben berechnet. Die App passt sie später an deinen Verlauf an." />
           <Card variant="accent">
             <Text variant="caption" tone="secondary">
               Tägliches Kalorienziel
@@ -402,14 +403,14 @@ export default function Onboarding() {
 
       {step === 'reminders' && (
         <>
-          <Heading title="Erinnerungen" text="Motivierend, nicht nervig. Ruhezeiten (22–7 Uhr) und ein Tageslimit sind voreingestellt." />
+          <Heading title="Erinnerungen" text="Ruhezeiten (22–7 Uhr) und ein Tageslimit sind voreingestellt." />
           {[
-            ['☀️', 'Morgens', 'Tagesziele, heutiges Training, Motivation'],
-            ['💪', 'Vor dem Training', 'Plan und Zielgewichte'],
-            ['🌙', 'Abends', 'Schritte eintragen, Tagesabschluss, offenes Protein'],
+            ['sunny-outline', 'Morgens', 'Tagesziele und heutiges Training'],
+            ['barbell-outline', 'Vor dem Training', 'Plan und Zielgewichte'],
+            ['moon-outline', 'Abends', 'Schritte, Tagesabschluss, offenes Protein'],
           ].map(([i, t, d]) => (
             <Row key={t} style={{ backgroundColor: colors.surface, padding: spacing.md, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border }}>
-              <Text variant="h2">{i}</Text>
+              <Ionicons name={i as keyof typeof Ionicons.glyphMap} size={22} color={colors.accent} />
               <View style={{ flex: 1 }}>
                 <Text variant="bodyMedium">{t}</Text>
                 <Text variant="small" tone="secondary">

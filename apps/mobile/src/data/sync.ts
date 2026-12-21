@@ -82,7 +82,7 @@ export async function syncNow(): Promise<{ ok: boolean; message?: string }> {
     try {
       const { data } = await withTimeout(supabase!.auth.getSession(), 15000);
       if (!data.session) {
-        setSyncStatus({ syncState: 'error', syncError: 'Sitzung abgelaufen – bitte erneut anmelden' });
+        setSyncStatus({ syncState: 'error', syncError: 'Sitzung abgelaufen. Bitte neu anmelden.' });
         result = { ok: false, message: 'Sitzung abgelaufen' };
         return;
       }
@@ -91,7 +91,7 @@ export async function syncNow(): Promise<{ ok: boolean; message?: string }> {
         const offline = report.errors.every((e) => /fetch|network|timeout|disconnected/i.test(e.message));
         // a check violation on new activity ids = the Supabase update has not been run yet
         const explain = (e: { table: string; message: string }) =>
-          e.table === 'cardio_sessions' && /23514|activity_check/.test(e.message) ? 'Neue Aktivitäten brauchen das Datenbank-Update (Einrichtungs-Checkliste) – sie bleiben bis dahin auf diesem Gerät gespeichert.' : `${e.table}: ${e.message}`;
+          e.table === 'cardio_sessions' && /23514|activity_check/.test(e.message) ? 'Neue Aktivitäten brauchen das Datenbank-Update (Einrichtungs-Checkliste). Bis dahin bleiben sie auf diesem Gerät.' : `${e.table}: ${e.message}`;
         const msg = report.errors.map(explain).join('; ');
         setSyncStatus({ syncState: offline ? 'offline' : 'error', syncError: msg });
         result = { ok: false, message: msg };

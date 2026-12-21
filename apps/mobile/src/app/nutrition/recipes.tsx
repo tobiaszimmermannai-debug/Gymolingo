@@ -35,7 +35,7 @@ export default function Recipes() {
         />
       </Card>
       <Section title={`${recipes.length} Rezepte`}>
-        {recipes.length === 0 && <Text tone="secondary">Rezepte berechnen Nährwerte aus den Zutaten – ideal für Gerichte, die du öfter kochst.</Text>}
+        {recipes.length === 0 && <Text tone="secondary">Rezepte berechnen Nährwerte aus den Zutaten. Praktisch für Gerichte, die du öfter kochst.</Text>}
         {recipes.map((r) => {
           const f = recipeToItem(r, items);
           const portion = f.servings[0];

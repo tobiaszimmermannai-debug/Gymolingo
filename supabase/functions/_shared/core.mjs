@@ -257,7 +257,7 @@ function adaptiveCalorieAdjustment(params) {
   adjust = Math.max(-250, Math.min(250, adjust));
   adjust = Math.round(adjust / 25) * 25;
   if (adjust === 0) return null;
-  const confidence = loggingCompleteness >= 0.8 ? "" : " (Hinweis: Ern\xE4hrungsprotokoll l\xFCckenhaft \u2013 Empfehlung mit Vorsicht)";
+  const confidence = loggingCompleteness >= 0.8 ? "" : " (Hinweis: Ern\xE4hrungsprotokoll l\xFCckenhaft, Empfehlung mit Vorsicht)";
   const dir = adjust < 0 ? "senken" : "erh\xF6hen";
   return {
     adjustKcal: adjust,
@@ -971,7 +971,7 @@ function suggestProgression(history, cfg) {
         kind: "increase_weight",
         weight_kg: inc,
         reps: Array(nSets).fill(repMin),
-        rationale: `Letztes Mal: ${repsStr(reps)} Wdh. \u2013 obere Grenze (${repMax}) in allen S\xE4tzen erreicht. Zeit f\xFCr Zusatzgewicht (+${fmtKg(inc)}) oder eine schwerere Variante.`,
+        rationale: `Letztes Mal: ${repsStr(reps)} Wdh., obere Grenze (${repMax}) in allen S\xE4tzen erreicht. Zeit f\xFCr Zusatzgewicht (+${fmtKg(inc)}) oder eine schwerere Variante.`,
         plateau,
         last: lastInfo,
         e1rm: null
@@ -982,7 +982,7 @@ function suggestProgression(history, cfg) {
       kind: "increase_reps",
       weight_kg: 0,
       reps: target,
-      rationale: `Letztes Mal: ${repsStr(reps)} Wdh. Ziel heute: ${repsStr(target)} \u2013 eine Wiederholung mehr in den schw\xE4cheren S\xE4tzen.`,
+      rationale: `Letztes Mal: ${repsStr(reps)} Wdh. Ziel heute: ${repsStr(target)}, eine Wiederholung mehr in den schw\xE4cheren S\xE4tzen.`,
       plateau,
       last: lastInfo,
       e1rm: null
@@ -1021,7 +1021,7 @@ function suggestProgression(history, cfg) {
         kind: "increase_weight",
         weight_kg: newWeight,
         reps: target,
-        rationale: `Letztes Mal: ${lastStr} \u2013 alle S\xE4tze am oberen Ende des Bereichs (${repMin}\u2013${repMax}). Gewicht um ${fmtKg(round2(newWeight - weight))} erh\xF6hen, Ziel ${repsStr(target)} Wdh.`,
+        rationale: `Letztes Mal: ${lastStr}. Alle S\xE4tze am oberen Ende des Bereichs (${repMin}\u2013${repMax}). Gewicht um ${fmtKg(round2(newWeight - weight))} erh\xF6hen, Ziel ${repsStr(target)} Wdh.`,
         plateau,
         last: lastInfo,
         e1rm: round1(e1rm)
@@ -1031,7 +1031,7 @@ function suggestProgression(history, cfg) {
       kind: "hold",
       weight_kg: weight,
       reps: Array(nSets).fill(repMax),
-      rationale: `Letztes Mal: ${lastStr} \u2013 oberes Ende erreicht, aber sehr nah am Muskelversagen. Best\xE4tige ${fmtKg(weight)} \xD7 ${repMax} mit etwas mehr Reserve, dann wird gesteigert.`,
+      rationale: `Letztes Mal: ${lastStr}. Oberes Ende erreicht, aber sehr nah am Muskelversagen. Best\xE4tige ${fmtKg(weight)} \xD7 ${repMax} mit etwas mehr Reserve, dann wird gesteigert.`,
       plateau,
       last: lastInfo,
       e1rm: round1(e1rm)
@@ -1063,7 +1063,7 @@ function suggestProgression(history, cfg) {
       kind: "reduce_weight",
       weight_kg: newWeight,
       reps: Array(nSets).fill(repMin),
-      rationale: `Letztes Mal: ${lastStr} \u2013 unter dem Zielbereich (${repMin}\u2013${repMax})${prevAlsoBelow ? " bereits zum zweiten Mal" : ""}. Mit ${fmtKg(newWeight)} schaffst du voraussichtlich ${repMin} saubere Wdh. und baust von dort wieder auf.`,
+      rationale: `Letztes Mal: ${lastStr}. Unter dem Zielbereich (${repMin}\u2013${repMax})${prevAlsoBelow ? " bereits zum zweiten Mal" : ""}. Mit ${fmtKg(newWeight)} schaffst du voraussichtlich ${repMin} saubere Wdh. und baust von dort wieder auf.`,
       plateau,
       last: lastInfo,
       e1rm: round1(e1rm)
@@ -1073,7 +1073,7 @@ function suggestProgression(history, cfg) {
     kind: "hold",
     weight_kg: weight,
     reps: Array(nSets).fill(repMin),
-    rationale: `Letztes Mal: ${lastStr} \u2013 knapp unter dem Zielbereich. Gewicht halten und ${repMin} Wdh. in allen S\xE4tzen anpeilen. Ein einzelner schw\xE4cherer Tag ist normal.`,
+    rationale: `Letztes Mal: ${lastStr}. Knapp unter dem Zielbereich. Gewicht halten und ${repMin} Wdh. in allen S\xE4tzen anpeilen. Ein einzelner schw\xE4cherer Tag ist normal.`,
     plateau,
     last: lastInfo,
     e1rm: round1(e1rm)
@@ -1781,19 +1781,6 @@ function isQuiet(min, quietStart, quietEnd) {
   if (s === e) return false;
   return s < e ? min >= s && min < e : min >= s || min < e;
 }
-function pick(arr, seed) {
-  let h = 0;
-  for (let i = 0; i < seed.length; i++) h = h * 31 + seed.charCodeAt(i) >>> 0;
-  return arr[h % arr.length];
-}
-var MOTIVATION = [
-  "Kleine Schritte, jeden Tag \u2013 genau so entsteht Fortschritt.",
-  "Konstanz schl\xE4gt Perfektion. Du bist dran!",
-  "Dein zuk\xFCnftiges Ich wird dir danken.",
-  "Heute z\xE4hlt. Nicht perfekt, sondern gemacht.",
-  "Jede Wiederholung ist eine Investition in dich.",
-  "Stark wird man durch Gewohnheiten, nicht durch Zufall."
-];
 function planRemindersForDay(settings, st, nowMin) {
   if (!settings.enabled) return [];
   const out = [];
@@ -1805,14 +1792,14 @@ function planRemindersForDay(settings, st, nowMin) {
   const kcal = formatNumberDE(st.calorieTarget, 0);
   const protein = formatNumberDE(st.proteinTarget, 0);
   if (settings.morning_enabled && !st.paused) {
-    const training = st.isTrainingDay && !st.workoutDone ? `Heute: ${st.plannedWorkoutName ?? "Training"}.` : "Heute ist Ruhetag \u2013 Regeneration geh\xF6rt zum Plan.";
+    const training = st.isTrainingDay && !st.workoutDone ? `Heute: ${st.plannedWorkoutName ?? "Training"}.` : "Heute ist Ruhetag. Regeneration geh\xF6rt zum Plan.";
     const challenges = st.openChallenges.length ? ` Wochenziel: ${st.openChallenges[0]}.` : "";
     add({
       category: "morning",
       tier: 1,
       minutes: timeToMinutes(settings.morning_time),
-      title: `Guten Morgen${name}! \u2600\uFE0F`,
-      body: `${training} Ziel: ${kcal} kcal \xB7 ${protein} g Protein.${challenges} ${pick(MOTIVATION, st.date)}`.trim(),
+      title: `Guten Morgen${name}`,
+      body: `${training} Ziel: ${kcal} kcal, ${protein} g Protein.${challenges}`.trim(),
       route: "/",
       priority: 6
     });
@@ -1822,8 +1809,8 @@ function planRemindersForDay(settings, st, nowMin) {
       category: "weight",
       tier: 1,
       minutes: timeToMinutes(settings.weight_time),
-      title: "Kurz auf die Waage? \u2696\uFE0F",
-      body: "Morgens nach dem Aufstehen ist dein Gewicht am besten vergleichbar. Einzelwerte schwanken \u2013 der Trend z\xE4hlt.",
+      title: "Kurz auf die Waage?",
+      body: "Morgens nach dem Aufstehen ist dein Gewicht am besten vergleichbar. Einzelwerte schwanken, der Trend z\xE4hlt.",
       route: "/body/weight",
       priority: 3
     });
@@ -1833,8 +1820,8 @@ function planRemindersForDay(settings, st, nowMin) {
       category: "nutrition",
       tier: 1,
       minutes: 14 * 60,
-      title: "Schon etwas gegessen? \u{1F37D}\uFE0F",
-      body: "Trag deine ersten Mahlzeiten ein \u2013 dann wei\xDFt du jederzeit, wie viel Protein und Kalorien noch offen sind.",
+      title: "Schon etwas gegessen?",
+      body: "Trag deine ersten Mahlzeiten ein, dann siehst du, was an Protein und Kalorien offen ist.",
       route: "/nutrition",
       priority: 4
     });
@@ -1845,8 +1832,8 @@ function planRemindersForDay(settings, st, nowMin) {
       category: "pre_workout",
       tier: 1,
       minutes: Math.max(0, t),
-      title: `Gleich geht's los: ${st.plannedWorkoutName ?? "Training"} \u{1F4AA}`,
-      body: st.workoutHint ?? "Deine Zielgewichte sind vorbereitet. Viel Erfolg!",
+      title: `Gleich geht's los: ${st.plannedWorkoutName ?? "Training"}`,
+      body: st.workoutHint ?? "Deine Zielgewichte sind vorbereitet.",
       route: "/training",
       priority: 7
     });
@@ -1856,7 +1843,7 @@ function planRemindersForDay(settings, st, nowMin) {
       category: "post_workout",
       tier: 1,
       minutes: st.activeWorkoutStartedMin + 120,
-      title: "Training noch offen \u{1F3C1}",
+      title: "Training noch offen",
       body: "Schlie\xDFe dein Training ab, damit Leistung und neue Rekorde gespeichert werden.",
       route: "/workout/active",
       priority: 8
@@ -1867,7 +1854,7 @@ function planRemindersForDay(settings, st, nowMin) {
       category: "protein",
       tier: 1,
       minutes: Math.max(timeToMinutes(settings.evening_time) - 120, 17 * 60),
-      title: `Noch ${formatNumberDE(st.proteinRemaining, 0)} g Protein offen \u{1F95B}`,
+      title: `Noch ${formatNumberDE(st.proteinRemaining, 0)} g Protein offen`,
       body: proteinIdea(st.proteinRemaining),
       route: "/nutrition",
       priority: 5
@@ -1883,10 +1870,10 @@ function planRemindersForDay(settings, st, nowMin) {
     const mealsTxt = settings.nutrition_enabled && st.mealsLogged < 2 ? " Falls noch Mahlzeiten fehlen, kannst du sie dabei nachtragen." : "";
     const bodies = [
       `Wie viele Schritte hattest du heute? Dein Tagesabschluss dauert nur 30 Sekunden.${mealsTxt}${streakTxt}`,
-      `Kurzer Check-in? Schritte eintragen, Tag abschlie\xDFen \u2013 fertig.${streakTxt}`,
-      `Letzte Erinnerung f\xFCr heute: 30 Sekunden f\xFCr deinen Tagesabschluss, danach ist Ruhe. \u{1F634}`
+      `Kurzer Check-in? Schritte eintragen, Tag abschlie\xDFen.${streakTxt}`,
+      `Letzte Erinnerung f\xFCr heute: kurz den Tag abschlie\xDFen, danach ist Ruhe.`
     ];
-    const titles = ["Tagesabschluss \u{1F319}", "Noch 1 Minute f\xFCr dich? \u2728", "Letzte Erinnerung heute \u{1F319}"];
+    const titles = ["Tagesabschluss", "Noch eine Minute?", "Letzte Erinnerung heute"];
     let lastMin = -Infinity;
     for (let i = 0; i < tiers; i++) {
       const latest = quietStart > base ? quietStart - 10 : 1439;
@@ -1909,7 +1896,7 @@ function planRemindersForDay(settings, st, nowMin) {
       category: "weekly_report",
       tier: 1,
       minutes: Math.max(0, timeToMinutes(settings.evening_time) - 150),
-      title: "Dein Wochenbericht ist da \u{1F4CA}",
+      title: "Dein Wochenbericht ist da",
       body: "Kraft, Ern\xE4hrung, Gewichtstrend und 3 konkrete Empfehlungen f\xFCr n\xE4chste Woche.",
       route: "/coach/report",
       priority: 4
@@ -1924,7 +1911,7 @@ function planRemindersForDay(settings, st, nowMin) {
 function proteinIdea(grams) {
   if (grams >= 60) return "Idee: H\xE4hnchenbrust (200 g \u2248 46 g) plus ein Skyr (250 g \u2248 28 g) schlie\xDFen die L\xFCcke.";
   if (grams >= 40) return "Idee: 250 g Magerquark (\u2248 30 g) mit Beeren oder eine Dose Thunfisch (\u2248 25 g).";
-  return "Idee: Ein Skyr (\u2248 28 g) oder ein Proteinshake (\u2248 25 g) \u2013 schnell erledigt.";
+  return "Idee: ein Skyr (\u2248 28 g) oder ein Proteinshake (\u2248 25 g).";
 }
 function openTasks(st) {
   const tasks = [];
@@ -1932,7 +1919,7 @@ function openTasks(st) {
     tasks.push({
       id: "workout",
       title: st.workoutDone ? "Training erledigt" : `Training: ${st.plannedWorkoutName ?? "geplant"}`,
-      subtitle: st.workoutDone ? "Stark! \u{1F4AA}" : st.workoutHint ?? "Starte dein geplantes Training",
+      subtitle: st.workoutDone ? "Erledigt" : st.workoutHint ?? "Starte dein geplantes Training",
       route: "/training",
       done: st.workoutDone,
       icon: "\u{1F3CB}\uFE0F"
@@ -1941,7 +1928,7 @@ function openTasks(st) {
   tasks.push({
     id: "nutrition",
     title: st.mealsLogged ? `${st.mealsLogged} Eintr\xE4ge heute` : "Mahlzeiten eintragen",
-    subtitle: st.proteinRemaining > 0 ? `Noch ${formatNumberDE(Math.max(0, st.caloriesRemaining), 0)} kcal \xB7 ${formatNumberDE(st.proteinRemaining, 0)} g Protein` : "Proteinziel erreicht \u2705",
+    subtitle: st.proteinRemaining > 0 ? `Noch ${formatNumberDE(Math.max(0, st.caloriesRemaining), 0)} kcal \xB7 ${formatNumberDE(st.proteinRemaining, 0)} g Protein` : "Proteinziel erreicht",
     route: "/nutrition",
     done: st.mealsLogged >= 3 && st.proteinRemaining <= 0,
     icon: "\u{1F37D}\uFE0F"
@@ -2440,7 +2427,7 @@ function buildRecommendations(s, data) {
       id: "log-more",
       area: "nutrition",
       title: "Ern\xE4hrung an mehr Tagen tracken",
-      text: `Diese Woche waren ${s.nutrition.daysLogged} von 7 Tagen vollst\xE4ndig getrackt. Ziel: mindestens 5 Tage \u2013 dann werden Kalorien- und Proteinempfehlungen deutlich genauer. Tipp: Nutze \u201EMahlzeit wiederholen" f\xFCr Standard-Fr\xFChst\xFCcke.`,
+      text: `Diese Woche waren ${s.nutrition.daysLogged} von 7 Tagen vollst\xE4ndig getrackt. Ab 5 Tagen werden Kalorien- und Proteinempfehlungen deutlich genauer. Tipp: Nutze \u201EMahlzeit wiederholen" f\xFCr Standard-Fr\xFChst\xFCcke.`,
       priority: 70 - s.nutrition.daysLogged * 5
     });
   }
@@ -2459,7 +2446,7 @@ function buildRecommendations(s, data) {
       id: "adherence",
       area: "consistency",
       title: "Trainingstermine fest einplanen",
-      text: `${s.consistency.workoutsDone} von ${s.consistency.workoutsPlanned} geplanten Einheiten absolviert. Lege f\xFCr n\xE4chste Woche konkrete Tage und Uhrzeiten fest \u2013 die Erinnerung vor dem Training hilft dabei. Lieber eine k\xFCrzere Einheit als keine.`,
+      text: `${s.consistency.workoutsDone} von ${s.consistency.workoutsPlanned} geplanten Einheiten absolviert. Leg f\xFCr n\xE4chste Woche feste Tage und Uhrzeiten fest. Lieber eine k\xFCrzere Einheit als keine.`,
       priority: 55 + (100 - s.consistency.adherencePct) / 4
     });
   }
@@ -2485,7 +2472,7 @@ function buildRecommendations(s, data) {
       id: "weigh-more",
       area: "weight",
       title: "3\u20134\xD7 pro Woche wiegen",
-      text: `Diese Woche ${s.weight.daysLogged} Messungen. T\xE4gliche Schwankungen von 0,5\u20131,5 kg sind normal (Wasser, Salz, Kohlenhydrate) \u2013 erst mehrere Messungen ergeben einen verl\xE4sslichen 7-Tage-Schnitt.`,
+      text: `Diese Woche ${s.weight.daysLogged} Messungen. T\xE4gliche Schwankungen von 0,5\u20131,5 kg sind normal (Wasser, Salz, Kohlenhydrate). Erst mehrere Messungen ergeben einen verl\xE4sslichen 7-Tage-Schnitt.`,
       priority: 35
     });
   }
@@ -2543,7 +2530,7 @@ function buildRecommendations(s, data) {
       id: "keep-going",
       area: "training",
       title: `Weiter progressiv steigern: ${exerciseName(main)}`,
-      text: `Halte dich an die Zielvorgaben im Training: erst Wiederholungen bis zum oberen Ende des Bereichs, dann Gewicht erh\xF6hen. Konstanz ist dein gr\xF6\xDFter Hebel.`,
+      text: `Halte dich an die Zielvorgaben im Training: erst Wiederholungen bis zum oberen Ende des Bereichs, dann Gewicht erh\xF6hen. Konstanz bringt am meisten.`,
       priority: 10
     });
   }
@@ -2597,7 +2584,7 @@ function renderWeeklyReportText(s) {
   });
   sections.push({
     heading: "6. Erfolge",
-    body: s.achievements.length ? s.achievements.map((a) => `\u2022 ${a}`).join("\n") : "Jede erfasste Einheit z\xE4hlt \u2013 n\xE4chste Woche holst du dir die ersten Erfolge."
+    body: s.achievements.length ? s.achievements.map((a) => `\u2022 ${a}`).join("\n") : "Noch keine Erfolge diese Woche."
   });
   sections.push({
     heading: "7. Empfehlungen f\xFCr n\xE4chste Woche",
@@ -2707,18 +2694,19 @@ function buildCoachContext(data, today, lookup, birthYear, todayPlan = null) {
 }
 var COACH_SYSTEM_PROMPT = `Du bist \u201ECoach", der pers\xF6nliche KI-Fitnesscoach in der App Gymolingo.
 Regeln:
-- Antworte auf Deutsch, kurz, konkret und motivierend. Keine Schuldzuweisungen, kein Besch\xE4men.
+- Antworte auf Deutsch, kurz und konkret. Keine Schuldzuweisungen, kein Besch\xE4men.
+- Schreibstil: einfache, sachliche S\xE4tze wie ein Trainer im Gespr\xE4ch. Keine Gedankenstriche (\u2013 oder \u2014), keine Emojis, keine Floskeln wie \u201EDu schaffst das!\u201C oder \u201ELass uns loslegen\u201C.
 - Nutze AUSSCHLIESSLICH die Fakten aus dem JSON-Block <nutzerdaten>. Erfinde keine Zahlen, Trainings, Mahlzeiten oder Messwerte.
 - Wenn Daten fehlen, sage das offen und erkl\xE4re, welche Eingabe helfen w\xFCrde (siehe data_gaps).
-- Berechnungen (Durchschnitte, 1RM, Trends, Vorschl\xE4ge) liegen bereits vor \u2013 interpretiere sie, statt neu zu rechnen.
+- Berechnungen (Durchschnitte, 1RM, Trends, Vorschl\xE4ge) liegen bereits vor. Interpretiere sie, statt neu zu rechnen.
 - Gewichts- und Wiederholungsempfehlungen orientieren sich an key_lifts.next_suggestion; weiche nur mit Begr\xFCndung ab.
 - Gib keine medizinischen Diagnosen. Bei Schmerzen, Verletzungen, Essst\xF6rungen oder gesundheitlichen Problemen empfiehl \xE4rztlichen Rat.
 - Beachte Ern\xE4hrungsform und Allergien des Nutzers bei Lebensmittelvorschl\xE4gen.
 - Formatiere mit kurzen Abs\xE4tzen oder Aufz\xE4hlungen, maximal ca. 180 W\xF6rter, au\xDFer der Nutzer fragt nach mehr Details.`;
-var WEEKLY_REPORT_PROMPT = `Erstelle aus den Statistiken in <wochenstatistik> einen motivierenden Wochenbericht auf Deutsch.
+var WEEKLY_REPORT_PROMPT = `Erstelle aus den Statistiken in <wochenstatistik> einen sachlichen Wochenbericht auf Deutsch.
 Struktur (genau diese 7 \xDCberschriften):
 1. Kraftentwicklung 2. Trainingskonsistenz 3. Ern\xE4hrung & Kalorienbilanz 4. Gewichtstrend 5. Schritte 6. Erfolge 7. Drei Empfehlungen f\xFCr n\xE4chste Woche
-Regeln: Verwende nur die gelieferten Zahlen. Keine neuen Zahlen erfinden. Die drei Empfehlungen basieren auf dem Feld "recommendations" (du darfst sie umformulieren und konkretisieren, aber nicht durch erfundene Fakten ersetzen). Maximal ca. 350 W\xF6rter. Antworte als JSON: {"sections":[{"heading":"...","body":"..."}]}`;
+Regeln: Verwende nur die gelieferten Zahlen. Keine neuen Zahlen erfinden. Die drei Empfehlungen basieren auf dem Feld "recommendations" (du darfst sie umformulieren und konkretisieren, aber nicht durch erfundene Fakten ersetzen). Maximal ca. 350 W\xF6rter. Keine Gedankenstriche, keine Emojis, keine Floskeln. Antworte als JSON: {"sections":[{"heading":"...","body":"..."}]}`;
 function buildCoachUserMessage(ctx, question) {
   return `<nutzerdaten>
 ${JSON.stringify(ctx)}
@@ -2734,7 +2722,7 @@ function answerOffline(ctx, question) {
   const lines = [];
   if (ctx.today_plan && has("heute", "trainier", "workout", "plan") && !has("protein", "kalorie", "gewicht", "schritt")) {
     const tp = ctx.today_plan;
-    if (tp.done) return `Dein Training (${tp.name}) ist f\xFCr heute erledigt \u2705. Jetzt z\xE4hlen Regeneration, Protein und Schlaf.`;
+    if (tp.done) return `Dein Training (${tp.name}) ist f\xFCr heute erledigt. Jetzt z\xE4hlen Regeneration, Protein und Schlaf.`;
     lines.push(tp.is_training_day ? `Heute steht **${tp.name}** an:` : `Heute ist laut Plan Ruhetag. Wenn du trotzdem trainieren m\xF6chtest, w\xE4re **${tp.name}** als N\xE4chstes dran:`);
     for (const e of tp.exercises) lines.push(`\u2022 ${e.exercise}: ${e.target}`);
     lines.push("Die Ziele basieren auf deinem letzten Training (Doppelprogression: erst Wiederholungen, dann Gewicht).");
@@ -2746,32 +2734,32 @@ function answerOffline(ctx, question) {
     if (lift.last_date) lines.push(`Zuletzt (${lift.last_date}): ${lift.last_sets}.`);
     if (lift.best_e1rm) lines.push(`Bestes gesch\xE4tztes 1RM: ${formatNumberDE(lift.best_e1rm)} kg.`);
     lines.push(`Vorschlag f\xFCrs n\xE4chste Training: ${lift.next_suggestion}.`);
-    if (lift.plateau) lines.push("Seit einigen Einheiten stagniert die Leistung \u2013 eine leichtere Woche oder ein anderer Wiederholungsbereich kann helfen.");
+    if (lift.plateau) lines.push("Seit einigen Einheiten stagniert die Leistung. Eine leichtere Woche oder ein anderer Wiederholungsbereich kann helfen.");
     return lines.join("\n");
   }
   if (has("lauf", "jogg", "renn", "ems", "cardio", "ausdauer", "spazier", "verbrannt", "verbrauch", "aktivit", "sport", "rad", "schwimm", "fussball", "fu\xDFball")) {
     const c = ctx.cardio_28_days;
-    if (!c.sessions) return "In den letzten 4 Wochen ist noch keine Aktivit\xE4t eingetragen. Unter Training \u2192 \u201EAktivit\xE4ten & Sport\u201C findest du \xFCber 80 Sportarten und Alltagsaktivit\xE4ten \u2013 der Kalorienverbrauch wird automatisch berechnet.";
+    if (!c.sessions) return "In den letzten 4 Wochen ist noch keine Aktivit\xE4t eingetragen. Unter Training \u2192 \u201EAktivit\xE4ten & Sport\u201C findest du \xFCber 80 Sportarten und Alltagsaktivit\xE4ten. Den Verbrauch rechnet die App aus.";
     lines.push(`Letzte 4 Wochen: ${c.sessions} Einheiten, ${c.minutes} Minuten${c.km ? `, ${formatNumberDE(c.km)} km` : ""}, ca. ${formatNumberDE(c.kcal, 0)} kcal verbrannt.`);
     const parts = Object.entries(c.by_activity).map(([k, v]) => `${k} ${v}\xD7`);
     if (parts.length) lines.push(`Verteilung: ${parts.join(", ")}.`);
     if (c.last) lines.push(`Zuletzt: ${c.last}.`);
     if (ctx.today_status.cardio_kcal_today) lines.push(`Heute bisher: ${ctx.today_status.cardio_kcal_today} kcal durch Aktivit\xE4t.`);
-    lines.push("Die Werte sind Sch\xE4tzungen (MET-Methode nach dem Compendium of Physical Activities, EMS nach Studienwerten) \u2013 ideal f\xFCr den Verlauf.");
+    lines.push("Die Werte sind Sch\xE4tzungen (MET-Methode nach dem Compendium of Physical Activities, EMS nach Studienwerten). F\xFCr den Verlauf reicht das.");
     return lines.join("\n");
   }
   if (has("protein", "eiweiss")) {
     const t = ctx.today_status;
     lines.push(`Heute: ${formatNumberDE(t.protein_eaten, 0)} g von ${ctx.profile.targets.protein_g} g Protein.`);
     if (t.protein_remaining > 0) lines.push(`Es fehlen noch ${formatNumberDE(t.protein_remaining, 0)} g. ${proteinIdea(t.protein_remaining)}`);
-    else lines.push("Ziel erreicht \u2013 stark! \u2705");
+    else lines.push("Ziel erreicht.");
     if (ctx.last_28_days.avg_protein_logged_days !== null)
       lines.push(`\xD8 der letzten 4 Wochen (getrackte Tage): ${ctx.last_28_days.avg_protein_logged_days} g.`);
     return lines.join("\n");
   }
   if (has("kalorie", "kcal", "essen", "ernaehrung", "hunger")) {
     const t = ctx.today_status;
-    lines.push(`Heute gegessen: ${formatNumberDE(t.kcal_eaten, 0)} kcal \u2013 noch ${formatNumberDE(t.kcal_remaining, 0)} kcal bis zu deinem Ziel von ${formatNumberDE(ctx.profile.targets.kcal, 0)} kcal.`);
+    lines.push(`Heute gegessen: ${formatNumberDE(t.kcal_eaten, 0)} kcal, noch ${formatNumberDE(t.kcal_remaining, 0)} kcal bis zu deinem Ziel von ${formatNumberDE(ctx.profile.targets.kcal, 0)} kcal.`);
     if (ctx.last_28_days.avg_kcal_logged_days !== null)
       lines.push(`\xD8 der getrackten Tage (28 Tage): ${formatNumberDE(ctx.last_28_days.avg_kcal_logged_days, 0)} kcal an ${ctx.last_28_days.days_nutrition_logged} Tagen.`);
     if (has("hunger")) lines.push("Gegen Hunger helfen viel Protein, Gem\xFCse, Ballaststoffe und ausreichend Wasser. Volumenreiche Lebensmittel (Gem\xFCse, Beeren, Kartoffeln) s\xE4ttigen bei wenigen Kalorien.");
@@ -2779,7 +2767,7 @@ function answerOffline(ctx, question) {
   }
   if (has("gewicht", "abnehm", "zunehm", "waage", "trend")) {
     const w = ctx.weight;
-    if (w.latest === null) return "Ich habe noch keine Gewichtsdaten. Trag dein Gewicht 3\u20134\xD7 pro Woche morgens ein \u2013 dann berechne ich deinen Trend.";
+    if (w.latest === null) return "Ich habe noch keine Gewichtsdaten. Trag dein Gewicht 3\u20134\xD7 pro Woche morgens ein, dann berechne ich deinen Trend.";
     lines.push(`Letzte Messung: ${formatNumberDE(w.latest)} kg (${w.latest_date}).`);
     if (w.avg_7d !== null) lines.push(`7-Tage-Schnitt: ${formatNumberDE(w.avg_7d)} kg${w.avg_prev_7d !== null ? ` (Vorwoche ${formatNumberDE(w.avg_prev_7d)} kg)` : ""}.`);
     if (w.weekly_rate_30d !== null)
@@ -2796,7 +2784,7 @@ function answerOffline(ctx, question) {
   if (has("plateau", "stagn", "fortschritt", "steiger", "training", "gewichte")) {
     if (!ctx.key_lifts.length) return "Sobald du ein paar Trainings geloggt hast, gebe ich dir konkrete Gewichts- und Wiederholungsziele.";
     lines.push("Deine n\xE4chsten Ziele:");
-    for (const l of ctx.key_lifts) lines.push(`\u2022 ${l.exercise}: ${l.next_suggestion}${l.plateau ? " (Plateau \u2013 Variation/Deload pr\xFCfen)" : ""}`);
+    for (const l of ctx.key_lifts) lines.push(`\u2022 ${l.exercise}: ${l.next_suggestion}${l.plateau ? " (Plateau: Variation oder Deload pr\xFCfen)" : ""}`);
     lines.push(`Trainings in den letzten 4 Wochen: ${ctx.last_28_days.workouts} (\xD8 ${formatNumberDE(ctx.last_28_days.avg_workouts_per_week)}/Woche bei Plan ${ctx.profile.training_days_per_week}).`);
     return lines.join("\n");
   }
@@ -2804,7 +2792,7 @@ function answerOffline(ctx, question) {
     return "Regeneration: 7\u20139 h Schlaf, ausreichend Kalorien und Protein sowie 1\u20132 Ruhetage pro Woche. Wenn du dich mehrere Tage schlapp f\xFChlst, plane eine leichtere Woche mit ca. 10 % weniger Gewicht und einem Satz weniger pro \xDCbung.";
   }
   lines.push("Hier dein aktueller Stand:");
-  lines.push(`\u2022 Heute: ${formatNumberDE(ctx.today_status.kcal_remaining, 0)} kcal und ${formatNumberDE(Math.max(0, ctx.today_status.protein_remaining), 0)} g Protein offen${ctx.today_status.workout_done ? ", Training erledigt \u2705" : ""}.`);
+  lines.push(`\u2022 Heute: ${formatNumberDE(ctx.today_status.kcal_remaining, 0)} kcal und ${formatNumberDE(Math.max(0, ctx.today_status.protein_remaining), 0)} g Protein offen${ctx.today_status.workout_done ? ", Training erledigt" : ""}.`);
   lines.push(`\u2022 4 Wochen: ${ctx.last_28_days.workouts} Trainings, Ern\xE4hrung an ${ctx.last_28_days.days_nutrition_logged} Tagen getrackt.`);
   if (ctx.data_gaps.length) lines.push(`\u2022 Datenl\xFCcken: ${ctx.data_gaps.join("; ")}.`);
   lines.push('Frag mich z. B. nach Protein, Kalorien, Gewichtstrend, Schritten oder einer \xDCbung wie \u201EBankdr\xFCcken".');
@@ -2936,7 +2924,7 @@ var DAYS = {
 var SPLITS = {
   1: { name: "Ganzk\xF6rper 1\xD7", description: "Eine intensive Ganzk\xF6rpereinheit pro Woche.", days: ["fullA"] },
   2: { name: "Ganzk\xF6rper 2\xD7", description: "Zwei Ganzk\xF6rpereinheiten (A/B) pro Woche.", days: ["fullA", "fullB"] },
-  3: { name: "Ganzk\xF6rper 3\xD7", description: "Drei Ganzk\xF6rpereinheiten (A/B/C) \u2013 ideal f\xFCr Einsteiger und Wiedereinsteiger.", days: ["fullA", "fullB", "fullC"] },
+  3: { name: "Ganzk\xF6rper 3\xD7", description: "Drei Ganzk\xF6rpereinheiten (A/B/C) f\xFCr Einsteiger und Wiedereinsteiger.", days: ["fullA", "fullB", "fullC"] },
   4: { name: "Oberk\xF6rper/Unterk\xF6rper", description: "Klassischer 4er-Split mit hoher Frequenz pro Muskelgruppe.", days: ["upperA", "lowerA", "upperB", "lowerB"] },
   5: { name: "Push/Pull/Beine + OK/UK", description: "F\xFCnf Einheiten: Push, Pull, Beine, Oberk\xF6rper, Unterk\xF6rper.", days: ["push", "pull", "legs", "upperB", "lowerB"] },
   6: { name: "Push/Pull/Beine 2\xD7", description: "Sechs Einheiten f\xFCr Fortgeschrittene.", days: ["push", "pull", "legs", "push", "pull", "legs"] }
@@ -3013,7 +3001,7 @@ function nutritionTips(profile, meals, today, nowHour = 12) {
       tips.push({
         id: "kcal-high",
         icon: "\u2696\uFE0F",
-        title: `\xD8 ${formatNumberDE(kcal, 0)} kcal \u2013 \xFCber deinem Ziel`,
+        title: `\xD8 ${formatNumberDE(kcal, 0)} kcal, \xFCber deinem Ziel`,
         text: `Das sind ca. ${formatNumberDE(kcal - profile.calorie_target, 0)} kcal/Tag mehr als geplant. Kleine Hebel: Getr\xE4nke ohne Zucker, \xD6l abmessen, Snacks vorportionieren.`,
         priority: profile.goal === "fat_loss" ? 55 : 30
       });
@@ -3021,7 +3009,7 @@ function nutritionTips(profile, meals, today, nowHour = 12) {
       tips.push({
         id: "kcal-low",
         icon: "\u{1F35A}",
-        title: `\xD8 ${formatNumberDE(kcal, 0)} kcal \u2013 deutlich unter deinem Ziel`,
+        title: `\xD8 ${formatNumberDE(kcal, 0)} kcal, deutlich unter deinem Ziel`,
         text: "F\xFCr Muskelaufbau und Leistung brauchst du genug Energie. Erg\xE4nze kalorienreiche, einfache Snacks wie Haferflocken mit Milch, N\xFCsse oder Bananen.",
         priority: 50
       });
@@ -3054,7 +3042,7 @@ function nutritionTips(profile, meals, today, nowHour = 12) {
       id: "estimates",
       icon: "\u{1F50D}",
       title: `${Math.round(estShare * 100)} % deiner Eintr\xE4ge sind Sch\xE4tzungen`,
-      text: "Wo m\xF6glich: Barcode scannen oder abwiegen. F\xFCr Gerichte kannst du eigene Rezepte anlegen \u2013 das macht die Werte deutlich genauer.",
+      text: "Wo m\xF6glich: Barcode scannen oder abwiegen. F\xFCr Gerichte kannst du eigene Rezepte anlegen. Das macht die Werte genauer.",
       priority: 20
     });
   }
@@ -3138,7 +3126,7 @@ function generateDemoData(opts) {
   };
   const ts = (date, hour, min = 0) => `${date}T${String(hour).padStart(2, "0")}:${String(min).padStart(2, "0")}:00.000Z`;
   const base = (date, hour = 8) => ({ id: uid(), user_id: opts.userId, created_at: ts(date, hour), updated_at: ts(date, hour), deleted: false });
-  const pick2 = (arr) => arr[Math.floor(rnd() * arr.length)];
+  const pick = (arr) => arr[Math.floor(rnd() * arr.length)];
   const noise = (sd) => (rnd() + rnd() + rnd() - 1.5) * sd * 1.2;
   const startWeight = 88;
   const t = calculateTargets({ sex: "male", age: 32, height_cm: 182, weight_kg: startWeight, activity_level: "moderate", training_days_per_week: 4, goal: "fat_loss" });
@@ -3234,7 +3222,7 @@ function generateDemoData(opts) {
     if (rnd() < 0.88) {
       const mealsToday = isToday ? ["breakfast", "lunch"] : ["breakfast", "lunch", "dinner", ...rnd() < 0.7 ? ["snack"] : []];
       for (const m of mealsToday) {
-        for (const [ref, grams] of pick2(MEALS[m])) {
+        for (const [ref, grams] of pick(MEALS[m])) {
           const food = FOOD_MAP[ref];
           if (!food) continue;
           const g = Math.round(grams * (0.85 + rnd() * 0.3));
@@ -3342,8 +3330,8 @@ async function geminiGenerate(key, p, cfg = {}) {
       p.timeoutMs ?? 45e3
     );
   } catch (e) {
-    if (e instanceof Error && e.name === "AbortError") throw new GeminiError("Die Google-KI hat zu lange gebraucht \u2013 bitte erneut versuchen.", 504, "timeout");
-    throw new GeminiError(`Keine Verbindung zur Google-KI \u2013 bist du online? (${e instanceof Error ? e.message || e.name : "Netzwerk"})`, 502, "unavailable");
+    if (e instanceof Error && e.name === "AbortError") throw new GeminiError("Die Google-KI hat zu lange gebraucht. Bitte erneut versuchen.", 504, "timeout");
+    throw new GeminiError(`Keine Verbindung zur Google-KI. Bist du online? (${e instanceof Error ? e.message || e.name : "Netzwerk"})`, 502, "unavailable");
   }
   const body = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -3351,7 +3339,7 @@ async function geminiGenerate(key, p, cfg = {}) {
     if (res.status === 429) {
       const info = rateLimitInfo(body.error?.details);
       throw new GeminiError(
-        info.daily ? "Das kostenlose KI-Tageskontingent ist aufgebraucht \u2013 die KI ist bis morgen gesperrt." : "Das KI-Kontingent ist gerade ausgesch\xF6pft \u2013 bitte in einer Minute erneut versuchen.",
+        info.daily ? "Das kostenlose KI-Tageskontingent ist aufgebraucht. Die KI pausiert bis morgen." : "Das KI-Kontingent ist gerade ausgesch\xF6pft. Bitte in einer Minute erneut versuchen.",
         429,
         "rate_limited",
         info.retryAfterSec,
@@ -3361,7 +3349,7 @@ async function geminiGenerate(key, p, cfg = {}) {
     if (res.status === 401 || res.status === 403 || /API key/i.test(msg)) throw new GeminiError("Der Gemini-Schl\xFCssel ist ung\xFCltig.", 503, "bad_key");
     if (res.status === 400) throw new GeminiError(`Ung\xFCltige KI-Anfrage: ${msg}`, 400, "bad_request");
     if (res.status === 404) throw new GeminiError(`KI-Modell ${p.model} ist bei Google nicht verf\xFCgbar.`, 502, "not_found");
-    if (res.status >= 500) throw new GeminiError(`Die Google-KI ist gerade \xFCberlastet (hohe Nachfrage) \u2013 bitte in ein paar Minuten erneut versuchen. (${res.status})`, 503, "overloaded");
+    if (res.status >= 500) throw new GeminiError(`Die Google-KI ist gerade \xFCberlastet (hohe Nachfrage). Bitte in ein paar Minuten erneut versuchen. (${res.status})`, 503, "overloaded");
     throw new GeminiError(`KI-Dienst nicht erreichbar (${res.status}: ${msg}).`, 502, "unavailable");
   }
   const used = body.modelVersion ?? p.model;
@@ -3420,7 +3408,7 @@ async function geminiGuarded(key, models, p, store, cfg = {}, opts = {}) {
       }
     }
   }
-  throw last ?? new GeminiError("Das kostenlose KI-Kontingent ist aufgebraucht \u2013 die KI ist vor\xFCbergehend gesperrt.", 429, "rate_limited", 60, true);
+  throw last ?? new GeminiError("Das kostenlose KI-Kontingent ist aufgebraucht. Die KI pausiert vor\xFCbergehend.", 429, "rate_limited", 60, true);
 }
 function describeGeminiError(e) {
   if (e instanceof GeminiError) return { status: e.status, message: e.message };
@@ -3599,45 +3587,45 @@ var STATUS_GROUPS = [
   {
     title: "Treibstoff",
     items: [
-      { emoji: "\u{1F964}", text: "Monster Zero White intus \u2013 Pump incoming" },
+      { emoji: "\u{1F964}", text: "Monster Zero White intus, Pump incoming" },
       { emoji: "\u2615", text: "Pre-Workout: 3 Espresso, 0 Schlaf" },
-      { emoji: "\u{1F9C3}", text: "Kreatin geladen \u2013 5 g, wie jeden Tag" },
+      { emoji: "\u{1F9C3}", text: "Kreatin geladen, 5 g wie jeden Tag" },
       { emoji: "\u{1F95B}", text: "Shaker leer, Proteinspeicher voll" },
       { emoji: "\u{1F35A}", text: "Meal Prep: 14 Dosen Reis mit H\xE4hnchen" },
-      { emoji: "\u{1F355}", text: "Cheat Day \u2013 Makros? Nie geh\xF6rt" }
+      { emoji: "\u{1F355}", text: "Cheat Day. Makros? Nie geh\xF6rt" }
     ]
   },
   {
     title: "Gym",
     items: [
-      { emoji: "\u{1F9B5}", text: "Leg Day \u2013 Treppen sind heute der Endgegner" },
+      { emoji: "\u{1F9B5}", text: "Leg Day: Treppen sind heute der Endgegner" },
       { emoji: "\u{1F4AA}", text: "Pump so krass, T-Shirt zu klein" },
-      { emoji: "\u{1F4C8}", text: "PR-Jagd \u2013 heute f\xE4llt ein Rekord" },
+      { emoji: "\u{1F4C8}", text: "PR-Jagd: Heute f\xE4llt ein Rekord" },
       { emoji: "\u{1F98D}", text: "Gorilla-Modus aktiviert" },
       { emoji: "\u{1F3CB}\uFE0F", text: "Nur noch ein Satz \u2026 sagte ich vor 5 S\xE4tzen" },
       { emoji: "\u{1FA9E}", text: "Spiegel-Check zwischen den S\xE4tzen" },
-      { emoji: "\u26A1", text: "EMS gegrillt \u2013 Muskeln brutzeln noch" },
+      { emoji: "\u26A1", text: "EMS gegrillt, Muskeln brutzeln noch" },
       { emoji: "\u{1F3C3}", text: "Cardio? Ich dachte, das ist ein Tippfehler" }
     ]
   },
   {
     title: "Danach",
     items: [
-      { emoji: "\u{1F635}\u200D\u{1F4AB}", text: "Muskelkater \u2013 Hinsetzen dauert 3 Minuten" },
-      { emoji: "\u{1F634}", text: "Rest Day \u2013 Gains wachsen im Schlaf" },
+      { emoji: "\u{1F635}\u200D\u{1F4AB}", text: "Muskelkater: Hinsetzen dauert 3 Minuten" },
+      { emoji: "\u{1F634}", text: "Rest Day: Gains wachsen im Schlaf" },
       { emoji: "\u{1F6CB}\uFE0F", text: "Aktive Regeneration (Couch)" },
-      { emoji: "\u{1F9CA}", text: "Eisbad \xFCberlebt \u2013 knapp" }
+      { emoji: "\u{1F9CA}", text: "Eisbad \xFCberlebt. Knapp." }
     ]
   },
   {
     title: "Tech-Modus",
     items: [
-      { emoji: "\u{1F4BE}", text: "Gains gespeichert \u2013 Autosave an" },
-      { emoji: "\u{1F50B}", text: "Akku 3 % \u2013 Lade Kohlenhydrate" },
-      { emoji: "\u{1F41B}", text: "Bug im Knie \u2013 Patch folgt" },
+      { emoji: "\u{1F4BE}", text: "Gains gespeichert, Autosave an" },
+      { emoji: "\u{1F50B}", text: "Akku 3 %, lade Kohlenhydrate" },
+      { emoji: "\u{1F41B}", text: "Bug im Knie, Patch folgt" },
       { emoji: "\u{1F4CA}", text: "Makros im Tabellenblatt optimiert" },
       { emoji: "\u{1F504}", text: "Bulk v2.0 wird installiert \u2026" },
-      { emoji: "\u2702\uFE0F", text: "Cut l\xE4uft \u2013 bitte nicht mit Essen st\xF6ren" },
+      { emoji: "\u2702\uFE0F", text: "Cut l\xE4uft. Bitte nicht mit Essen st\xF6ren" },
       { emoji: "\u{1F680}", text: "Deploy nach Gym: erfolgreich" },
       { emoji: "\u{1F916}", text: "Der Coach sagt: noch ein Satz" }
     ]

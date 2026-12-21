@@ -50,7 +50,7 @@ test('register from guest mode, sync and restore on a second device', async ({ p
   await b.getByTestId('auth-password').fill(pw);
   await b.getByTestId('auth-submit').click();
   await expect(b.getByTestId('home-screen')).toBeVisible();
-  await expect(b.getByText('Anna 👋', { exact: false })).toBeVisible();
+  await expect(b.getByText('Anna', { exact: true }).first()).toBeVisible();
   await expect(b.getByTestId('home-weight-card')).toContainText('70,5 kg');
   await b.getByTestId('tab-training').click();
   await expect(b.getByTestId('cardio-entry')).toContainText('Padel');
@@ -111,7 +111,7 @@ test('friends: request, accept, leaderboard and privacy settings are enforced', 
   await a.getByTestId('community-tab-friends').click();
   await a.getByTestId(`accept-bob_${run}`).click();
   await expect(a.getByTestId(`friend-bob_${run}`)).toBeVisible();
-  await expect(a.getByTestId(`friend-status-bob_${run}`)).toHaveText('🥤 Monster Zero White intus – Pump incoming');
+  await expect(a.getByTestId(`friend-status-bob_${run}`)).toHaveText('🥤 Monster Zero White intus, Pump incoming');
 
   // coach briefing on Home shows when the tester was last online
   await a.getByTestId('tab-index').click();

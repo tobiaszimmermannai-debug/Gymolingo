@@ -83,7 +83,7 @@ const DAYS: Record<string, { name: string; slots: Slot[] }> = {
 const SPLITS: Record<number, { name: string; description: string; days: string[] }> = {
   1: { name: 'Ganzkörper 1×', description: 'Eine intensive Ganzkörpereinheit pro Woche.', days: ['fullA'] },
   2: { name: 'Ganzkörper 2×', description: 'Zwei Ganzkörpereinheiten (A/B) pro Woche.', days: ['fullA', 'fullB'] },
-  3: { name: 'Ganzkörper 3×', description: 'Drei Ganzkörpereinheiten (A/B/C) – ideal für Einsteiger und Wiedereinsteiger.', days: ['fullA', 'fullB', 'fullC'] },
+  3: { name: 'Ganzkörper 3×', description: 'Drei Ganzkörpereinheiten (A/B/C) für Einsteiger und Wiedereinsteiger.', days: ['fullA', 'fullB', 'fullC'] },
   4: { name: 'Oberkörper/Unterkörper', description: 'Klassischer 4er-Split mit hoher Frequenz pro Muskelgruppe.', days: ['upperA', 'lowerA', 'upperB', 'lowerB'] },
   5: { name: 'Push/Pull/Beine + OK/UK', description: 'Fünf Einheiten: Push, Pull, Beine, Oberkörper, Unterkörper.', days: ['push', 'pull', 'legs', 'upperB', 'lowerB'] },
   6: { name: 'Push/Pull/Beine 2×', description: 'Sechs Einheiten für Fortgeschrittene.', days: ['push', 'pull', 'legs', 'push', 'pull', 'legs'] },

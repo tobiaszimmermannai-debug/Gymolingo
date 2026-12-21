@@ -42,13 +42,13 @@ export default function InviteFriends() {
   return (
     <Screen title="Freunde einladen" back testID="invite-screen">
       <Card variant="accent">
-        <Text variant="h3">Trainiert zusammen 🤝</Text>
+        <Text variant="h3">Trainiert zusammen</Text>
         <Text tone="secondary" style={{ marginTop: 6 }}>
           {personal
-            ? 'Wer deinen Link öffnet und sich anmeldet, ist sofort mit dir befreundet – ihr seht Streaks, „zuletzt online“ und eure Status.'
+            ? 'Wer deinen Link öffnet und sich anmeldet, ist sofort mit dir befreundet.'
             : account && isBackendConfigured
               ? 'Der Link führt direkt zur App.'
-              : 'Der Link führt direkt zur App. Mit Konto wird daraus dein persönlicher Link, über den ihr sofort befreundet seid.'}
+              : 'Der Link führt zur App. Mit Konto wird daraus dein persönlicher Freundes-Link.'}
         </Text>
       </Card>
 

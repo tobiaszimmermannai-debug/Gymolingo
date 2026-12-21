@@ -24,14 +24,14 @@ export function DailyBriefing({ t }: { t: Today }) {
   );
 
   const lines: { icon: keyof typeof Ionicons.glyphMap; text: string; testID?: string }[] = [];
-  if (t.workoutDone) lines.push({ icon: 'checkmark-circle-outline', text: 'Training heute erledigt – stark!' });
-  else if (t.activeSession) lines.push({ icon: 'barbell-outline', text: 'Dein Training läuft noch – bring es zu Ende.' });
-  else if (t.isTrainingDay && t.nextDay) lines.push({ icon: 'barbell-outline', text: `Heute: ${t.nextDay.day.name}${t.firstSuggestion ? ` – ${t.firstSuggestion.exercise} ${t.firstSuggestion.text}` : ''}` });
-  else lines.push({ icon: 'bed-outline', text: 'Heute ist Ruhetag – Erholung gehört zum Plan.' });
+  if (t.workoutDone) lines.push({ icon: 'checkmark-circle-outline', text: 'Training heute erledigt.' });
+  else if (t.activeSession) lines.push({ icon: 'barbell-outline', text: 'Dein Training läuft noch.' });
+  else if (t.isTrainingDay && t.nextDay) lines.push({ icon: 'barbell-outline', text: `Heute: ${t.nextDay.day.name}${t.firstSuggestion ? `, ${t.firstSuggestion.exercise} ${t.firstSuggestion.text}` : ''}` });
+  else lines.push({ icon: 'bed-outline', text: 'Heute ist Ruhetag.' });
   if (t.cardioToday.length)
     lines.push({
       icon: 'walk-outline',
-      text: `Aktivität heute: ${t.cardioToday.map((c) => `${activityLabel(c.activity)} ${formatNumberDE(c.duration_min, 0)} min`).join(', ')} – ca. ${formatNumberDE(t.burnedKcal, 0)} kcal verbrannt${t.profile.add_exercise_calories ? ' (zum Kalorienziel addiert)' : ''}.`,
+      text: `Aktivität heute: ${t.cardioToday.map((c) => `${activityLabel(c.activity)} ${formatNumberDE(c.duration_min, 0)} min`).join(', ')}, ca. ${formatNumberDE(t.burnedKcal, 0)} kcal${t.profile.add_exercise_calories ? ' (zum Kalorienziel addiert)' : ''}.`,
     });
   if (t.remaining.kcal > 0) lines.push({ icon: 'restaurant-outline', text: `Noch ${formatNumberDE(t.remaining.kcal, 0)} kcal und ${formatNumberDE(Math.max(0, t.remaining.protein_g), 0)} g Protein offen.` });
   else lines.push({ icon: 'restaurant-outline', text: 'Kalorienziel für heute erreicht.' });
@@ -39,15 +39,15 @@ export function DailyBriefing({ t }: { t: Today }) {
   if (risk) lines.push({ icon: 'flame-outline', text: `${risk.label}-Serie (${risk.days} Tage) heute sichern.` });
 
   return (
-    <Card onPress={() => router.push('/coach')} testID="home-coach-card" accessibilityLabel="Tagesbriefing – Coach öffnen">
+    <Card onPress={() => router.push('/coach')} testID="home-coach-card" accessibilityLabel="Tagesbriefing, Coach öffnen">
       <Row>
         <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors.accentSoft, alignItems: 'center', justifyContent: 'center' }}>
           <Ionicons name="sparkles" size={20} color={colors.accent} />
         </View>
         <View style={{ flex: 1 }}>
-          <Text variant="bodyMedium">Tagesbriefing vom Coach</Text>
+          <Text variant="bodyMedium">Tagesbriefing</Text>
           <Text variant="small" tone="secondary">
-            Tippen, um den Coach zu fragen
+            Coach fragen
           </Text>
         </View>
         <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
@@ -65,7 +65,7 @@ export function DailyBriefing({ t }: { t: Today }) {
       {account && (
         <View style={{ marginTop: spacing.md, gap: 4 }} testID="briefing-friends">
           <Text variant="caption" tone="muted">
-            Tester: zuletzt online & Status
+            Freunde
           </Text>
           {friends?.length ? (
             friends.map((f) => (
@@ -87,7 +87,7 @@ export function DailyBriefing({ t }: { t: Today }) {
             ))
           ) : (
             <Text variant="small" tone="secondary">
-              Lade deine Tester ein (Community → Einladen) – dann siehst du hier, wann sie zuletzt online waren und ihren Status.
+              Lade Freunde ein (Community → Einladen), dann siehst du hier, wann sie online waren.
             </Text>
           )}
         </View>

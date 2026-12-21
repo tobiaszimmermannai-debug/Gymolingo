@@ -29,7 +29,7 @@ export default function Auth() {
     const r = mode === 'signup' ? await signUp(email, password, name.trim()) : await signIn(email, password);
     setBusy(false);
     if (!r.ok) return setError(r.error ?? 'Fehlgeschlagen');
-    if ('needsConfirmation' in r && r.needsConfirmation) return setInfo('Fast geschafft! Bitte bestätige deine E-Mail-Adresse über den Link, den wir dir geschickt haben, und melde dich dann an.');
+    if ('needsConfirmation' in r && r.needsConfirmation) return setInfo('Fast geschafft. Bitte bestätige deine E-Mail-Adresse über den Link, den wir dir geschickt haben, und melde dich dann an.');
     const onboarded = useDB.getState().tables.athlete_profiles[useDB.getState().userId]?.onboarding_completed;
     if (onboarded) router.dismissTo('/');
     else router.replace('/onboarding');
@@ -38,7 +38,7 @@ export default function Auth() {
   if (!isBackendConfigured) {
     return (
       <Screen title="Konto" back>
-        <Text tone="secondary">Diese Installation ist ohne Server konfiguriert – Konten sind nicht verfügbar.</Text>
+        <Text tone="secondary">Ohne Server eingerichtet. Konten sind nicht verfügbar.</Text>
       </Screen>
     );
   }

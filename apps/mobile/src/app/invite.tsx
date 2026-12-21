@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Screen } from '@/ui/Screen';
 import { Text } from '@/ui/Text';
@@ -32,7 +33,7 @@ export default function InviteLanding() {
     const res = await acceptPendingInvite();
     setBusy(false);
     if (res === 'accepted') router.replace('/community');
-    else setMsg(res === 'invalid' ? 'Diese Einladung ist ungültig oder wurde erneuert.' : 'Das hat nicht geklappt – bitte später erneut versuchen.');
+    else setMsg(res === 'invalid' ? 'Diese Einladung ist ungültig oder wurde erneuert.' : 'Das hat nicht geklappt. Bitte später erneut versuchen.');
   };
 
   return (
@@ -49,19 +50,19 @@ export default function InviteLanding() {
           </>
         ) : (
           <>
-            <Text style={{ fontSize: 64, lineHeight: 76 }}>💪</Text>
+            <Ionicons name="barbell" size={56} color={colors.accent} />
             <Text variant="h1" style={{ textAlign: 'center' }} testID="invite-from">
               Willkommen bei Gymolingo
             </Text>
             {code ? (
               <Text tone="warning" style={{ textAlign: 'center' }} testID="invite-invalid">
-                Die Einladung ist ungültig oder wurde erneuert – du kannst die App trotzdem nutzen.
+                Die Einladung ist ungültig oder wurde erneuert. Du kannst die App trotzdem nutzen.
               </Text>
             ) : null}
           </>
         )}
         <Text tone="secondary" style={{ textAlign: 'center' }}>
-          Training, Ernährung, KI-Coach und Streaks – kostenlos. Über „Zum Home-Bildschirm“ im Browser-Menü bekommst du das App-Icon.
+          Training, Ernährung und Coach in einer App. Kostenlos.
         </Text>
       </View>
 
@@ -69,14 +70,14 @@ export default function InviteLanding() {
         {!onboarded ? (
           <>
             <Text variant="small" tone="secondary">
-              {info ? `Richte kurz dein Profil ein und erstelle ein Konto – dann seid ihr automatisch befreundet.` : 'Richte kurz dein Profil ein.'}
+              {info ? 'Profil einrichten, Konto erstellen, fertig. Danach seid ihr befreundet.' : 'Richte kurz dein Profil ein.'}
             </Text>
             <Button title="Los geht's" icon="arrow-forward" onPress={() => router.replace('/onboarding')} testID="invite-start" />
           </>
         ) : !account ? (
           <>
             <Text variant="small" tone="secondary">
-              {info ? `Mit einem kostenlosen Konto werdet ihr automatisch Freunde.` : 'Mit einem kostenlosen Konto kannst du Freunde hinzufügen.'}
+              {info ? 'Mit einem kostenlosen Konto seid ihr direkt befreundet.' : 'Mit einem kostenlosen Konto kannst du Freunde hinzufügen.'}
             </Text>
             <Button title="Konto erstellen" onPress={() => router.push('/auth?mode=signup')} testID="invite-signup" />
             <Button title="Ich habe schon ein Konto" variant="ghost" onPress={() => router.push('/auth?mode=signin')} />

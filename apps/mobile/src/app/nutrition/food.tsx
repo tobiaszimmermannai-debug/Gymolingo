@@ -119,7 +119,7 @@ export default function FoodAmount() {
         {food.salt_100 !== null && <Per100 label="Salz" value={`${formatNumberDE(food.salt_100, 2)} g`} />}
         {food.source === 'builtin' && (
           <Text variant="small" tone="muted" style={{ marginTop: 6 }}>
-            Durchschnittswerte – einzelne Produkte können abweichen. Für exakte Werte den Barcode scannen.
+            Durchschnittswerte. Für exakte Werte den Barcode scannen.
           </Text>
         )}
       </Card>

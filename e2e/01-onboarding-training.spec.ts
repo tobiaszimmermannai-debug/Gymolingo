@@ -5,7 +5,7 @@ test('onboarding creates targets, plan and shows the home dashboard', async ({ p
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   await completeOnboarding(page);
-  await expect(page.getByText('Hallo, Alex', { exact: false }).or(page.getByText('Alex 👋', { exact: false })).first()).toBeVisible();
+  await expect(page.getByText('Alex', { exact: true }).first()).toBeVisible();
   // fat loss, 85 kg male → calorie target shown as remaining kcal (nothing eaten yet)
   const kcal = await page.getByTestId('kcal-remaining').innerText();
   expect(Number(kcal.replace('.', ''))).toBeGreaterThan(1800);

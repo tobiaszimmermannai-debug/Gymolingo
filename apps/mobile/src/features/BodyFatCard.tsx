@@ -68,7 +68,7 @@ export function BodyFatCard({ withPhotos = false }: { withPhotos?: boolean }) {
     <Card testID="bodyfat-card">
       <Text variant="h3">Körperfett schätzen</Text>
       <Text variant="small" tone="secondary" style={{ marginTop: 4 }}>
-        Schätzungen liegen typischerweise ±3–5 Prozentpunkte daneben – ideal, um den Verlauf zu verfolgen. Miss immer unter gleichen Bedingungen.
+        Schätzungen liegen oft 3–5 Prozentpunkte daneben. Für den Verlauf reicht das, wenn du immer gleich misst.
       </Text>
 
       {withPhotos && ai !== 'disabled' && (
@@ -83,7 +83,7 @@ export function BodyFatCard({ withPhotos = false }: { withPhotos?: boolean }) {
             </Row>
           ) : usable.length === 0 ? (
             <Text variant="small" tone="muted">
-              Nimm zuerst ein Foto auf – am besten von vorne und seitlich, eng anliegende Kleidung, gutes Licht.
+              Nimm zuerst ein Foto auf: von vorne und seitlich, eng anliegende Kleidung, gutes Licht.
             </Text>
           ) : (
             <Button
@@ -137,7 +137,7 @@ export function BodyFatCard({ withPhotos = false }: { withPhotos?: boolean }) {
         <Text variant="smallMedium">{withPhotos ? 'Alternative ohne KI: aus Körpermaßen (Navy-Formel)' : 'Aus Körpermaßen (Navy-Formel · kostenlos, offline)'}</Text>
         {p.sex === 'diverse' ? (
           <Text variant="small" tone="muted">
-            Die Navy-Formel ist nach Geschlecht kalibriert – für „divers“ gibt es keinen verlässlichen Wert.
+            Die Navy-Formel ist nach Geschlecht kalibriert. Für „divers“ gibt es keinen verlässlichen Wert.
           </Text>
         ) : !p.height_cm ? (
           <Text variant="small" tone="muted">

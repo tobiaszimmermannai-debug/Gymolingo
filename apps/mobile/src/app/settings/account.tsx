@@ -35,7 +35,7 @@ export default function AccountSettings() {
                 {email ?? 'Angemeldet'}
               </Text>
               <Text variant="small" tone="secondary" style={{ marginTop: 4 }}>
-                Status: {syncState === 'syncing' ? 'synchronisiert …' : syncState === 'offline' ? 'offline – Änderungen werden später übertragen' : syncState === 'error' ? 'Fehler' : 'synchronisiert'}
+                Status: {syncState === 'syncing' ? 'synchronisiert …' : syncState === 'offline' ? 'offline, Änderungen folgen später' : syncState === 'error' ? 'Fehler' : 'synchronisiert'}
                 {lastSync ? ` · zuletzt ${new Date(lastSync).toLocaleString('de-DE')}` : ''}
                 {pending ? ` · ${pending} Änderungen ausstehend` : ''}
               </Text>
@@ -109,7 +109,7 @@ export default function AccountSettings() {
           </Text>
           <Text variant="small" tone="secondary" style={{ marginTop: 4 }}>
             {account
-              ? 'Löscht dein Konto und alle Daten unwiderruflich – auf dem Server (inkl. Fotos) und auf diesem Gerät.'
+              ? 'Löscht dein Konto und alle Daten unwiderruflich, auf dem Server (inkl. Fotos) und auf diesem Gerät.'
               : 'Löscht alle Daten unwiderruflich von diesem Gerät.'}{' '}
             Tippe zur Bestätigung LÖSCHEN ein.
           </Text>

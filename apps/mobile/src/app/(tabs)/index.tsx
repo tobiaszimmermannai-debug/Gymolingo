@@ -1,7 +1,6 @@
 import { View, Pressable } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
 import { formatDateDE, formatNumberDE, weightSummary, STREAK_LABELS_DE, WEEKDAY_LONG_DE, weekdayIndex, type StreakKind } from '@gymolingo/core';
 import { Screen, Row, Section } from '@/ui/Screen';
 import { Text } from '@/ui/Text';
@@ -19,7 +18,9 @@ import { DailyBriefing } from '@/features/DailyBriefing';
 import { useMyStatus } from '@/features/status';
 import { InviteCard } from '@/features/InviteCard';
 
-const STREAK_ICONS: Record<StreakKind, string> = { training: '🏋️', nutrition: '📒', protein: '🥩', steps: '👟', checkin: '🌙', weight: '⚖️' };
+type IconName = keyof typeof Ionicons.glyphMap;
+const STREAK_ICONS: Record<StreakKind, IconName> = { training: 'barbell-outline', nutrition: 'restaurant-outline', protein: 'egg-outline', steps: 'footsteps-outline', checkin: 'moon-outline', weight: 'scale-outline' };
+const TASK_ICONS: Record<string, IconName> = { workout: 'barbell-outline', nutrition: 'restaurant-outline', weight: 'scale-outline', checkin: 'moon-outline' };
 
 export default function Home() {
   const t = useTodayState();
@@ -42,7 +43,7 @@ export default function Home() {
             {WEEKDAY_LONG_DE[weekdayIndex(t.today)]}, {formatDateDE(t.today)} · {greeting}
           </Text>
           <Text variant="h1" numberOfLines={1}>
-            {p.display_name || 'Hallo'} 👋
+            {p.display_name || 'Hallo'}
           </Text>
         </View>
         <SyncBadge />
@@ -60,7 +61,7 @@ export default function Home() {
         accessibilityLabel={status ? `Status: ${status.text}` : 'Status setzen'}
         style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: '100%', marginTop: -spacing.sm, paddingHorizontal: 12, paddingVertical: 6, borderRadius: radius.pill, backgroundColor: colors.surface2, borderWidth: 1, borderColor: status ? colors.border : 'transparent' }}
       >
-        <Text variant="small">{status ? status.emoji : '😎'}</Text>
+        {status ? <Text variant="small">{status.emoji}</Text> : <Ionicons name="happy-outline" size={16} color={colors.textSecondary} />}
         <Text variant="small" tone={status ? 'default' : 'secondary'} numberOfLines={1} style={{ flexShrink: 1 }}>
           {status ? status.text : 'Status setzen'}
         </Text>
@@ -70,9 +71,11 @@ export default function Home() {
 
       {/* Streaks */}
       <Pressable onPress={() => router.push('/achievements')} accessibilityRole="button" accessibilityLabel="Streaks und Erfolge">
-        <LinearGradient colors={['rgba(198,244,50,0.16)', 'rgba(198,244,50,0.03)']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ borderRadius: radius.xl, padding: spacing.lg, borderWidth: 1, borderColor: 'rgba(198,244,50,0.22)' }}>
+        <View style={{ borderRadius: radius.xl, padding: spacing.lg, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }}>
           <Row>
-            <Text variant="display">🔥</Text>
+            <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: colors.accentSoft, alignItems: 'center', justifyContent: 'center' }}>
+              <Ionicons name="flame" size={26} color={colors.accent} />
+            </View>
             <View style={{ flex: 1 }}>
               <Text variant="h2" testID="best-streak">
                 {bestNow} {bestNow === 1 ? 'Tag' : 'Tage'} Serie
@@ -88,7 +91,7 @@ export default function Home() {
               const s = t.streaks[k];
               return (
                 <View key={k} accessibilityLabel={`${STREAK_LABELS_DE[k]}: ${s.current} Tage`} style={{ flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 8, paddingVertical: 5, borderRadius: radius.pill, backgroundColor: s.todayDone ? colors.accentSoft : colors.surface2, borderWidth: 1, borderColor: s.atRisk ? colors.warning : 'transparent' }}>
-                  <Text variant="small">{STREAK_ICONS[k]}</Text>
+                  <Ionicons name={STREAK_ICONS[k]} size={14} color={s.todayDone ? colors.accent : colors.textSecondary} />
                   <Text variant="smallMedium" tone={s.todayDone ? 'accent' : 'default'}>
                     {s.current}
                   </Text>
@@ -96,19 +99,20 @@ export default function Home() {
               );
             })}
           </Row>
-        </LinearGradient>
+        </View>
       </Pressable>
 
       {unseen.length > 0 && (
-        <Card variant="accent" onPress={() => router.push('/achievements')} testID="new-badges" accessibilityLabel="Neue Abzeichen ansehen">
+        <Card onPress={() => router.push('/achievements')} testID="new-badges" accessibilityLabel="Neue Abzeichen ansehen">
           <Row>
-            <Text variant="h1">{BADGE_MAP[unseen[0].badge_id].icon}</Text>
+            <Text variant="h2">{BADGE_MAP[unseen[0].badge_id].icon}</Text>
             <View style={{ flex: 1 }}>
-              <Text variant="bodyMedium">Neues Abzeichen{unseen.length > 1 ? ` (+${unseen.length - 1} weitere)` : ''}: {BADGE_MAP[unseen[0].badge_id].title}</Text>
-              <Text variant="small" tone="secondary">
-                {BADGE_MAP[unseen[0].badge_id].description}
+              <Text variant="bodyMedium">{unseen.length > 1 ? `${unseen.length} neue Abzeichen` : `Neues Abzeichen: ${BADGE_MAP[unseen[0].badge_id].title}`}</Text>
+              <Text variant="small" tone="secondary" numberOfLines={1}>
+                {unseen.length > 1 ? `Zuletzt: ${BADGE_MAP[unseen[0].badge_id].title}` : BADGE_MAP[unseen[0].badge_id].description}
               </Text>
             </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
           </Row>
         </Card>
       )}
@@ -135,7 +139,7 @@ export default function Home() {
             {formatNumberDE(t.nutrition.totals.kcal, 0)} / {formatNumberDE(p.calorie_target, 0)} kcal gegessen
           </Text>
           <Text variant="smallMedium" tone={t.remaining.protein_g > 0 ? 'accent' : 'success'}>
-            {t.remaining.protein_g > 0 ? `Noch ${formatNumberDE(t.remaining.protein_g, 0)} g Protein` : 'Protein erreicht ✓'}
+            {t.remaining.protein_g > 0 ? `Noch ${formatNumberDE(t.remaining.protein_g, 0)} g Protein` : 'Protein erreicht'}
           </Text>
         </Row>
       </Card>
@@ -159,7 +163,7 @@ export default function Home() {
               </Text>
             )}
           </View>
-          <Text variant="display">{t.workoutDone ? '✅' : t.isTrainingDay || t.activeSession ? '💪' : '😴'}</Text>
+          <Ionicons name={t.workoutDone ? 'checkmark-circle' : t.isTrainingDay || t.activeSession ? 'barbell' : 'bed-outline'} size={30} color={t.workoutDone ? colors.accent : colors.textSecondary} />
         </Row>
         <View style={{ marginTop: spacing.md }}>
           {t.activeSession ? (
@@ -229,7 +233,7 @@ export default function Home() {
               accessibilityLabel={task.title}
             >
               <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: task.done ? colors.accentSoft : colors.surface2, alignItems: 'center', justifyContent: 'center' }}>
-                <Text>{task.done ? '✓' : task.icon}</Text>
+                <Ionicons name={task.done ? 'checkmark' : (TASK_ICONS[task.id] ?? 'ellipse-outline')} size={18} color={task.done ? colors.accent : colors.textSecondary} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text variant="bodyMedium" style={task.done ? { textDecorationLine: 'line-through', color: colors.textSecondary } : undefined}>
@@ -252,7 +256,6 @@ export default function Home() {
             <Row>
               <View style={{ flex: 1 }}>
                 <Text variant="bodyMedium">
-                  {c.completed ? '✅ ' : ''}
                   {c.title}
                 </Text>
                 <Text variant="small" tone="secondary">

@@ -24,7 +24,7 @@ export function InviteCard() {
         <Row>
           <Text variant="h1">{joined.emoji}</Text>
           <Text variant="bodyMedium" style={{ flex: 1 }}>
-            Du und {joined.name} seid jetzt Freunde 🎉
+            Du und {joined.name} seid jetzt Freunde
           </Text>
         </Row>
         <Row style={{ marginTop: spacing.md }}>
@@ -36,9 +36,9 @@ export function InviteCard() {
   if (!pending || account || !name) return null;
   return (
     <Card variant="accent" testID="invite-pending">
-      <Text variant="bodyMedium">{name} hat dich eingeladen 👋</Text>
+      <Text variant="bodyMedium">{name} hat dich eingeladen</Text>
       <Text variant="small" tone="secondary" style={{ marginTop: 4 }}>
-        Erstelle ein kostenloses Konto – dann seid ihr automatisch befreundet.
+        Mit einem kostenlosen Konto seid ihr direkt befreundet.
       </Text>
       <Row style={{ marginTop: spacing.md }}>
         <Button title="Konto erstellen" size="sm" onPress={() => router.push('/auth?mode=signup')} testID="invite-pending-signup" />

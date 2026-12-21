@@ -36,7 +36,7 @@ export default function ReminderSettingsScreen() {
         {perm !== 'granted' && s.enabled && (
           <View style={{ marginTop: spacing.sm, gap: spacing.sm }}>
             <Text variant="small" tone="warning">
-              {notificationsSupported ? (perm === 'denied' ? 'Benachrichtigungen sind in den Systemeinstellungen deaktiviert.' : 'Benachrichtigungen sind noch nicht erlaubt.') : 'Dieser Browser unterstützt keine Benachrichtigungen – Aufgaben erscheinen in der App.'}
+              {notificationsSupported ? (perm === 'denied' ? 'Benachrichtigungen sind in den Systemeinstellungen deaktiviert.' : 'Benachrichtigungen sind noch nicht erlaubt.') : 'Dieser Browser unterstützt keine Benachrichtigungen. Aufgaben erscheinen in der App.'}
             </Text>
             {notificationsSupported && perm === 'undetermined' && <Button title="Benachrichtigungen erlauben" size="sm" onPress={async () => setPerm((await requestNotificationPermission()) ? 'granted' : 'denied')} />}
           </View>
@@ -45,14 +45,14 @@ export default function ReminderSettingsScreen() {
 
       <Section title="Kategorien">
         <Card>
-          <ToggleRow label="☀️ Morgens" description="Tagesziele, heutiges Training, Motivation, offene Wochenziele" value={s.morning_enabled} onChange={(v) => saveReminderSettings({ morning_enabled: v })} />
-          <ToggleRow label="⚖️ Gewicht" description="Morgendliche Waage-Erinnerung (nur wenn Gewichtstracking aktiv)" value={s.weight_enabled} onChange={(v) => saveReminderSettings({ weight_enabled: v })} />
-          <ToggleRow label="💪 Vor dem Training" description={`${s.pre_workout_minutes} Minuten vor deiner Trainingszeit`} value={s.pre_workout_enabled} onChange={(v) => saveReminderSettings({ pre_workout_enabled: v })} />
-          <ToggleRow label="🏁 Nach dem Training" description="Erinnert an nicht abgeschlossene Trainings" value={s.post_workout_enabled} onChange={(v) => saveReminderSettings({ post_workout_enabled: v })} />
-          <ToggleRow label="🍽️ Ernährung" description="Fehlende Einträge und offenes Protein" value={s.nutrition_enabled} onChange={(v) => saveReminderSettings({ nutrition_enabled: v })} />
-          <ToggleRow label="🌙 Abends" description="Schritte, Check-in, Tagesabschluss" value={s.evening_enabled} onChange={(v) => saveReminderSettings({ evening_enabled: v })} />
-          <ToggleRow label="🔥 Serien-Hinweise" description="Freundlicher Hinweis, wenn eine Serie heute noch offen ist" value={s.streak_enabled} onChange={(v) => saveReminderSettings({ streak_enabled: v })} />
-          <ToggleRow label="📊 Wochenbericht" description="Sonntags" value={s.weekly_report_enabled} onChange={(v) => saveReminderSettings({ weekly_report_enabled: v })} />
+          <ToggleRow label="Morgens" description="Tagesziele, heutiges Training, Motivation, offene Wochenziele" value={s.morning_enabled} onChange={(v) => saveReminderSettings({ morning_enabled: v })} />
+          <ToggleRow label="Gewicht" description="Morgendliche Waage-Erinnerung (nur wenn Gewichtstracking aktiv)" value={s.weight_enabled} onChange={(v) => saveReminderSettings({ weight_enabled: v })} />
+          <ToggleRow label="Vor dem Training" description={`${s.pre_workout_minutes} Minuten vor deiner Trainingszeit`} value={s.pre_workout_enabled} onChange={(v) => saveReminderSettings({ pre_workout_enabled: v })} />
+          <ToggleRow label="Nach dem Training" description="Erinnert an nicht abgeschlossene Trainings" value={s.post_workout_enabled} onChange={(v) => saveReminderSettings({ post_workout_enabled: v })} />
+          <ToggleRow label="Ernährung" description="Fehlende Einträge und offenes Protein" value={s.nutrition_enabled} onChange={(v) => saveReminderSettings({ nutrition_enabled: v })} />
+          <ToggleRow label="Abends" description="Schritte, Check-in, Tagesabschluss" value={s.evening_enabled} onChange={(v) => saveReminderSettings({ evening_enabled: v })} />
+          <ToggleRow label="Serien-Hinweise" description="Wenn eine Serie heute noch offen ist" value={s.streak_enabled} onChange={(v) => saveReminderSettings({ streak_enabled: v })} />
+          <ToggleRow label="Wochenbericht" description="Sonntags" value={s.weekly_report_enabled} onChange={(v) => saveReminderSettings({ weekly_report_enabled: v })} />
         </Card>
       </Section>
 
@@ -75,7 +75,7 @@ export default function ReminderSettingsScreen() {
           />
           <Divider />
           <Text variant="smallMedium" style={{ marginTop: spacing.md }}>
-            Ruhezeiten – hier gibt es nie Benachrichtigungen
+            Ruhezeiten (keine Benachrichtigungen)
           </Text>
           <Row style={{ marginTop: spacing.sm }}>
             {time('quiet_start', 'Von')}
@@ -101,7 +101,7 @@ export default function ReminderSettingsScreen() {
               ? 'Eine Abend-Erinnerung, keine Nachfragen.'
               : s.intensity === 'normal'
                 ? 'Abends eine Nachfrage nach 60 Minuten, falls noch offen.'
-                : 'Bis zu zwei freundliche Nachfragen bei offenen Zielen – aber nie in den Ruhezeiten.'}
+                : 'Bis zu zwei Nachfragen bei offenen Zielen, nie in den Ruhezeiten.'}
           </Text>
           <CommitInput
             containerStyle={{ marginTop: spacing.md }}

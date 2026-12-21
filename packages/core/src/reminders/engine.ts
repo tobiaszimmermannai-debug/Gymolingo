@@ -97,20 +97,6 @@ export function isQuiet(min: number, quietStart: string, quietEnd: string): bool
 }
 
 /** Deterministic variant picker so texts vary by day but are stable within a day. */
-function pick<T>(arr: T[], seed: string): T {
-  let h = 0;
-  for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0;
-  return arr[h % arr.length];
-}
-
-const MOTIVATION = [
-  'Kleine Schritte, jeden Tag – genau so entsteht Fortschritt.',
-  'Konstanz schlägt Perfektion. Du bist dran!',
-  'Dein zukünftiges Ich wird dir danken.',
-  'Heute zählt. Nicht perfekt, sondern gemacht.',
-  'Jede Wiederholung ist eine Investition in dich.',
-  'Stark wird man durch Gewohnheiten, nicht durch Zufall.',
-];
 
 export function planRemindersForDay(settings: Settings, st: ReminderDayState, nowMin: number | null): PlannedReminder[] {
   if (!settings.enabled) return [];
@@ -127,14 +113,14 @@ export function planRemindersForDay(settings: Settings, st: ReminderDayState, no
   if (settings.morning_enabled && !st.paused) {
     const training = st.isTrainingDay && !st.workoutDone
       ? `Heute: ${st.plannedWorkoutName ?? 'Training'}.`
-      : 'Heute ist Ruhetag – Regeneration gehört zum Plan.';
+      : 'Heute ist Ruhetag. Regeneration gehört zum Plan.';
     const challenges = st.openChallenges.length ? ` Wochenziel: ${st.openChallenges[0]}.` : '';
     add({
       category: 'morning',
       tier: 1,
       minutes: timeToMinutes(settings.morning_time),
-      title: `Guten Morgen${name}! ☀️`,
-      body: `${training} Ziel: ${kcal} kcal · ${protein} g Protein.${challenges} ${pick(MOTIVATION, st.date)}`.trim(),
+      title: `Guten Morgen${name}`,
+      body: `${training} Ziel: ${kcal} kcal, ${protein} g Protein.${challenges}`.trim(),
       route: '/',
       priority: 6,
     });
@@ -146,8 +132,8 @@ export function planRemindersForDay(settings: Settings, st: ReminderDayState, no
       category: 'weight',
       tier: 1,
       minutes: timeToMinutes(settings.weight_time),
-      title: 'Kurz auf die Waage? ⚖️',
-      body: 'Morgens nach dem Aufstehen ist dein Gewicht am besten vergleichbar. Einzelwerte schwanken – der Trend zählt.',
+      title: 'Kurz auf die Waage?',
+      body: 'Morgens nach dem Aufstehen ist dein Gewicht am besten vergleichbar. Einzelwerte schwanken, der Trend zählt.',
       route: '/body/weight',
       priority: 3,
     });
@@ -159,8 +145,8 @@ export function planRemindersForDay(settings: Settings, st: ReminderDayState, no
       category: 'nutrition',
       tier: 1,
       minutes: 14 * 60,
-      title: 'Schon etwas gegessen? 🍽️',
-      body: 'Trag deine ersten Mahlzeiten ein – dann weißt du jederzeit, wie viel Protein und Kalorien noch offen sind.',
+      title: 'Schon etwas gegessen?',
+      body: 'Trag deine ersten Mahlzeiten ein, dann siehst du, was an Protein und Kalorien offen ist.',
       route: '/nutrition',
       priority: 4,
     });
@@ -173,8 +159,8 @@ export function planRemindersForDay(settings: Settings, st: ReminderDayState, no
       category: 'pre_workout',
       tier: 1,
       minutes: Math.max(0, t),
-      title: `Gleich geht's los: ${st.plannedWorkoutName ?? 'Training'} 💪`,
-      body: st.workoutHint ?? 'Deine Zielgewichte sind vorbereitet. Viel Erfolg!',
+      title: `Gleich geht's los: ${st.plannedWorkoutName ?? 'Training'}`,
+      body: st.workoutHint ?? 'Deine Zielgewichte sind vorbereitet.',
       route: '/training',
       priority: 7,
     });
@@ -186,7 +172,7 @@ export function planRemindersForDay(settings: Settings, st: ReminderDayState, no
       category: 'post_workout',
       tier: 1,
       minutes: st.activeWorkoutStartedMin + 120,
-      title: 'Training noch offen 🏁',
+      title: 'Training noch offen',
       body: 'Schließe dein Training ab, damit Leistung und neue Rekorde gespeichert werden.',
       route: '/workout/active',
       priority: 8,
@@ -199,7 +185,7 @@ export function planRemindersForDay(settings: Settings, st: ReminderDayState, no
       category: 'protein',
       tier: 1,
       minutes: Math.max(timeToMinutes(settings.evening_time) - 120, 17 * 60),
-      title: `Noch ${formatNumberDE(st.proteinRemaining, 0)} g Protein offen 🥛`,
+      title: `Noch ${formatNumberDE(st.proteinRemaining, 0)} g Protein offen`,
       body: proteinIdea(st.proteinRemaining),
       route: '/nutrition',
       priority: 5,
@@ -220,10 +206,10 @@ export function planRemindersForDay(settings: Settings, st: ReminderDayState, no
     const mealsTxt = settings.nutrition_enabled && st.mealsLogged < 2 ? ' Falls noch Mahlzeiten fehlen, kannst du sie dabei nachtragen.' : '';
     const bodies = [
       `Wie viele Schritte hattest du heute? Dein Tagesabschluss dauert nur 30 Sekunden.${mealsTxt}${streakTxt}`,
-      `Kurzer Check-in? Schritte eintragen, Tag abschließen – fertig.${streakTxt}`,
-      `Letzte Erinnerung für heute: 30 Sekunden für deinen Tagesabschluss, danach ist Ruhe. 😴`,
+      `Kurzer Check-in? Schritte eintragen, Tag abschließen.${streakTxt}`,
+      `Letzte Erinnerung für heute: kurz den Tag abschließen, danach ist Ruhe.`,
     ];
-    const titles = ['Tagesabschluss 🌙', 'Noch 1 Minute für dich? ✨', 'Letzte Erinnerung heute 🌙'];
+    const titles = ['Tagesabschluss', 'Noch eine Minute?', 'Letzte Erinnerung heute'];
     let lastMin = -Infinity;
     for (let i = 0; i < tiers; i++) {
       // follow-ups never run into quiet hours: clamp to 10 min before quiet start
@@ -249,7 +235,7 @@ export function planRemindersForDay(settings: Settings, st: ReminderDayState, no
       category: 'weekly_report',
       tier: 1,
       minutes: Math.max(0, timeToMinutes(settings.evening_time) - 150),
-      title: 'Dein Wochenbericht ist da 📊',
+      title: 'Dein Wochenbericht ist da',
       body: 'Kraft, Ernährung, Gewichtstrend und 3 konkrete Empfehlungen für nächste Woche.',
       route: '/coach/report',
       priority: 4,
@@ -269,7 +255,7 @@ export function planRemindersForDay(settings: Settings, st: ReminderDayState, no
 export function proteinIdea(grams: number): string {
   if (grams >= 60) return 'Idee: Hähnchenbrust (200 g ≈ 46 g) plus ein Skyr (250 g ≈ 28 g) schließen die Lücke.';
   if (grams >= 40) return 'Idee: 250 g Magerquark (≈ 30 g) mit Beeren oder eine Dose Thunfisch (≈ 25 g).';
-  return 'Idee: Ein Skyr (≈ 28 g) oder ein Proteinshake (≈ 25 g) – schnell erledigt.';
+  return 'Idee: ein Skyr (≈ 28 g) oder ein Proteinshake (≈ 25 g).';
 }
 
 /** In-app open tasks derived from the same state (shown on Home). */
@@ -288,7 +274,7 @@ export function openTasks(st: ReminderDayState): OpenTask[] {
     tasks.push({
       id: 'workout',
       title: st.workoutDone ? 'Training erledigt' : `Training: ${st.plannedWorkoutName ?? 'geplant'}`,
-      subtitle: st.workoutDone ? 'Stark! 💪' : st.workoutHint ?? 'Starte dein geplantes Training',
+      subtitle: st.workoutDone ? 'Erledigt' : st.workoutHint ?? 'Starte dein geplantes Training',
       route: '/training',
       done: st.workoutDone,
       icon: '🏋️',
@@ -300,7 +286,7 @@ export function openTasks(st: ReminderDayState): OpenTask[] {
     subtitle:
       st.proteinRemaining > 0
         ? `Noch ${formatNumberDE(Math.max(0, st.caloriesRemaining), 0)} kcal · ${formatNumberDE(st.proteinRemaining, 0)} g Protein`
-        : 'Proteinziel erreicht ✅',
+        : 'Proteinziel erreicht',
     route: '/nutrition',
     done: st.mealsLogged >= 3 && st.proteinRemaining <= 0,
     icon: '🍽️',

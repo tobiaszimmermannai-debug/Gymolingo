@@ -51,7 +51,7 @@ export default function Checkin() {
     if (w !== null && (w < 20 || w > 400)) return setErr('Bitte ein Gewicht zwischen 20 und 400 kg eingeben.');
     const sl = sleep.trim() ? parseDecimal(sleep) : null;
     if (sl !== null && (sl < 0 || sl > 24)) return setErr('Schlaf zwischen 0 und 24 Stunden.');
-    if (s === null) return setErr('Trage deine Schritte ein (Handy/Uhr zeigen sie an) – oder 0, wenn du es nicht weißt.');
+    if (s === null) return setErr('Trag deine Schritte ein (siehe Handy oder Uhr) oder 0, wenn du es nicht weißt.');
     setErr(null);
     logSteps(today, Math.round(s));
     if (w !== null) logWeight(today, w);
@@ -63,12 +63,12 @@ export default function Checkin() {
   const tomorrowTips = useMemo(() => {
     const tips: string[] = [];
     const p = t.profile;
-    if (t.remaining.protein_g > 20) tips.push(`Protein: heute fehlten ${formatNumberDE(t.remaining.protein_g, 0)} g – plane morgen ein proteinreiches Frühstück (z. B. Skyr mit Haferflocken).`);
+    if (t.remaining.protein_g > 20) tips.push(`Protein: heute fehlten ${formatNumberDE(t.remaining.protein_g, 0)} g. Plan morgen ein proteinreiches Frühstück ein, z. B. Skyr mit Haferflocken.`);
     const s = parseDecimal(steps) ?? 0;
-    if (s < p.step_target) tips.push(`Schritte: ${formatNumberDE(p.step_target - s, 0)} fehlten – ein 20-Minuten-Spaziergang nach dem Mittagessen bringt ca. 2.500.`);
-    if (t.nutrition.entries < 2) tips.push('Ernährung: trage morgen direkt nach jeder Mahlzeit ein – das dauert 20 Sekunden.');
+    if (s < p.step_target) tips.push(`Schritte: ${formatNumberDE(p.step_target - s, 0)} fehlten. Ein 20-Minuten-Spaziergang nach dem Mittagessen bringt ca. 2.500.`);
+    if (t.nutrition.entries < 2) tips.push('Ernährung: Trag morgen jede Mahlzeit direkt danach ein.');
     if (t.isTrainingDay && !t.workoutDone) tips.push('Training: heute war ein Trainingstag. Leg dir morgen die Sportsachen schon bereit.');
-    if (!tips.length) tips.push('Alles im grünen Bereich – mach morgen genau so weiter! 💪');
+    if (!tips.length) tips.push('Alles im grünen Bereich. Morgen genauso weiter.');
     return tips.slice(0, 3);
   }, [t, steps]);
 
@@ -77,11 +77,12 @@ export default function Checkin() {
     return (
       <Screen title="Tag abgeschlossen" back testID="checkin-done">
         <Card variant="accent">
-          <Text variant="display">🌙</Text>
-          <Text variant="h1">Stark, {t.profile.display_name || 'du'}!</Text>
-          <Text tone="secondary" style={{ marginTop: 4 }}>
-            +{Math.max(0, t.game.xpToday - xpBefore) || t.game.xpToday} XP heute gesammelt. Gute Erholung!
-          </Text>
+          <Row>
+            <Ionicons name="moon" size={28} color={colors.accent} />
+            <Text variant="h3" style={{ flex: 1 }}>
+              +{Math.max(0, t.game.xpToday - xpBefore) || t.game.xpToday} XP heute. Gute Erholung.
+            </Text>
+          </Row>
         </Card>
         <Section title="Deine Serien">
           <Card padding={spacing.md}>
@@ -113,7 +114,7 @@ export default function Checkin() {
   }
 
   return (
-    <Screen title="Abend-Check-in" subtitle="30 Sekunden für deinen Tagesabschluss" back testID="checkin-screen" footer={<Button title="Tag abschließen" icon="moon" onPress={submit} testID="submit-checkin" />}>
+    <Screen title="Abend-Check-in" back testID="checkin-screen" footer={<Button title="Tag abschließen" icon="moon" onPress={submit} testID="submit-checkin" />}>
       <Card>
         <Row>
           <Ionicons name="footsteps-outline" size={22} color={colors.steps} />
@@ -125,7 +126,7 @@ export default function Checkin() {
         <Input testID="steps-input" containerStyle={{ marginTop: spacing.sm }} value={steps} onChangeText={setSteps} keyboardType="number-pad" suffix="Schritte" placeholder={`Ziel ${formatNumberDE(t.profile.step_target, 0)}`} />
         {stepEntry && stepEntry.source !== 'manual' && (
           <Text variant="small" tone="muted" style={{ marginTop: 4 }}>
-            Automatisch aus {stepEntry.source === 'apple_health' ? 'Apple Health' : 'Health Connect'} – du kannst den Wert überschreiben.
+            Automatisch aus {stepEntry.source === 'apple_health' ? 'Apple Health' : 'Health Connect'} . Du kannst den Wert überschreiben.
           </Text>
         )}
       </Card>
@@ -134,7 +135,7 @@ export default function Checkin() {
         <Card>
           <Text variant="h3">Gewicht (optional)</Text>
           <Text variant="small" tone="secondary">
-            Heute morgen nicht gewogen? Abends ist das Gewicht meist 0,5–1 kg höher – trag es trotzdem ein, der Trend gleicht das aus.
+            Heute morgen nicht gewogen? Trag es trotzdem ein. Abends liegt das Gewicht meist 0,5–1 kg höher, der Trend gleicht das aus.
           </Text>
           <Input containerStyle={{ marginTop: spacing.sm }} value={weight} onChangeText={setWeight} keyboardType="decimal-pad" suffix="kg" accessibilityLabel="Gewicht" />
         </Card>
@@ -147,7 +148,7 @@ export default function Checkin() {
             <View style={{ flex: 1 }}>
               <Text variant="bodyMedium">{t.nutrition.entries === 0 ? 'Noch keine Mahlzeiten eingetragen' : `Erst ${t.nutrition.entries} Einträge heute`}</Text>
               <Text variant="small" tone="secondary">
-                Fehlt noch etwas? Tippe hier zum Ergänzen – auch grobe Schätzungen helfen.
+                Fehlt noch etwas? Hier ergänzen, grobe Schätzungen reichen.
               </Text>
             </View>
           </Row>
@@ -170,6 +171,14 @@ export default function Checkin() {
           {[1, 2, 3, 4, 5].map((e) => (
             <Pressable key={e} onPress={() => setEnergy(e)} accessibilityRole="button" accessibilityLabel={`Energie ${e} von 5`} style={{ flex: 1, height: 36, borderRadius: radius.sm, backgroundColor: energy !== null && e <= energy ? colors.accent : colors.surface2 }} />
           ))}
+        </Row>
+        <Row style={{ justifyContent: 'space-between', marginTop: 4 }}>
+          <Text variant="caption" tone="muted">
+            niedrig
+          </Text>
+          <Text variant="caption" tone="muted">
+            hoch
+          </Text>
         </Row>
         <Input containerStyle={{ marginTop: spacing.md }} label="Schlaf letzte Nacht" value={sleep} onChangeText={setSleep} keyboardType="decimal-pad" suffix="Std." />
         <Input containerStyle={{ marginTop: spacing.sm }} label="Notiz (optional)" value={note} onChangeText={setNote} placeholder="z. B. stressiger Tag, gut geschlafen …" multiline />

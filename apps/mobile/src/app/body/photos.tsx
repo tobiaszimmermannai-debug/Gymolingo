@@ -59,7 +59,7 @@ export default function Photos() {
   return (
     <Screen title="Fortschrittsbilder" back testID="photos-screen">
       <Text variant="small" tone="secondary">
-        🔒 Privat: Fotos bleiben auf deinem Gerät bzw. in deinem privaten Speicher und werden nur geteilt, wenn du es in den Datenschutz-Einstellungen ausdrücklich erlaubst.
+        Privat: Fotos bleiben auf deinem Gerät bzw. in deinem privaten Speicher. Geteilt wird nur, was du im Datenschutz freigibst.
       </Text>
       <ChipGroup options={POSES} value={pose} onChange={(v) => setPose(v as PhotoPose)} />
       <Row>

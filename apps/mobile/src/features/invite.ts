@@ -20,7 +20,7 @@ export function appUrl(): string {
 
 export const inviteUrl = (code: string | null) => (code ? `${appUrl()}/invite?c=${code}` : `${appUrl()}/`);
 
-export const inviteMessage = (url: string) => `Trainierst du mit mir? 💪 Gymolingo: Training, Ernährung, KI-Coach und Streaks – kostenlos, direkt im Browser (über „Zum Home-Bildschirm“ bekommst du das App-Icon).\n${url}`;
+export const inviteMessage = (url: string) => `Trainierst du mit mir? Gymolingo: Training, Ernährung und Coach, kostenlos im Browser. Über „Zum Home-Bildschirm“ bekommst du das App-Icon.\n${url}`;
 
 /** Normalizes a code from a link or manual input. */
 export const cleanInviteCode = (raw: string) => raw.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -28,7 +28,7 @@ export const cleanInviteCode = (raw: string) => raw.trim().toLowerCase().replace
 export async function myInviteCode(renew = false): Promise<string | null> {
   if (!supabase || !useDB.getState().accountUserId) return null;
   const { data, error } = await supabase.rpc(renew ? 'renew_invite_code' : 'my_invite_code');
-  if (error) throw new Error(error.code === 'PGRST202' ? 'Datenbank-Update nötig (Einladungen) – siehe Einrichtungs-Checkliste.' : error.message);
+  if (error) throw new Error(error.code === 'PGRST202' ? 'Datenbank-Update nötig (Einladungen). Siehe Einrichtungs-Checkliste.' : error.message);
   return data as string;
 }
 

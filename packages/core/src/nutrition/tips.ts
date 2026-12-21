@@ -59,7 +59,7 @@ export function nutritionTips(profile: AthleteProfile, meals: MealEntry[], today
       tips.push({
         id: 'kcal-high',
         icon: '⚖️',
-        title: `Ø ${formatNumberDE(kcal, 0)} kcal – über deinem Ziel`,
+        title: `Ø ${formatNumberDE(kcal, 0)} kcal, über deinem Ziel`,
         text: `Das sind ca. ${formatNumberDE(kcal - profile.calorie_target, 0)} kcal/Tag mehr als geplant. Kleine Hebel: Getränke ohne Zucker, Öl abmessen, Snacks vorportionieren.`,
         priority: profile.goal === 'fat_loss' ? 55 : 30,
       });
@@ -67,7 +67,7 @@ export function nutritionTips(profile: AthleteProfile, meals: MealEntry[], today
       tips.push({
         id: 'kcal-low',
         icon: '🍚',
-        title: `Ø ${formatNumberDE(kcal, 0)} kcal – deutlich unter deinem Ziel`,
+        title: `Ø ${formatNumberDE(kcal, 0)} kcal, deutlich unter deinem Ziel`,
         text: 'Für Muskelaufbau und Leistung brauchst du genug Energie. Ergänze kalorienreiche, einfache Snacks wie Haferflocken mit Milch, Nüsse oder Bananen.',
         priority: 50,
       });
@@ -101,7 +101,7 @@ export function nutritionTips(profile: AthleteProfile, meals: MealEntry[], today
       id: 'estimates',
       icon: '🔍',
       title: `${Math.round(estShare * 100)} % deiner Einträge sind Schätzungen`,
-      text: 'Wo möglich: Barcode scannen oder abwiegen. Für Gerichte kannst du eigene Rezepte anlegen – das macht die Werte deutlich genauer.',
+      text: 'Wo möglich: Barcode scannen oder abwiegen. Für Gerichte kannst du eigene Rezepte anlegen. Das macht die Werte genauer.',
       priority: 20,
     });
   }

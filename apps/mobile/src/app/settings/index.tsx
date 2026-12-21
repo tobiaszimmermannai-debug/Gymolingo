@@ -32,7 +32,7 @@ export default function Settings() {
     <Screen title="Einstellungen" back testID="settings-screen">
       <Card padding={spacing.md}>
         <Text variant="small" tone="secondary">
-          {account ? `Angemeldet als ${email ?? 'Konto'} – Daten werden synchronisiert.` : 'Lokaler Modus – deine Daten sind nur auf diesem Gerät gespeichert.'}
+          {account ? `Angemeldet als ${email ?? 'Konto'}` : 'Lokaler Modus. Deine Daten bleiben auf diesem Gerät.'}
         </Text>
       </Card>
       <Card padding={spacing.xs}>

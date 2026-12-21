@@ -62,7 +62,7 @@ export default function EditEntry() {
     <Screen title={e.name} subtitle={e.brand ?? undefined} back testID="edit-entry" footer={<Button title="Speichern" onPress={save} testID="save-entry" />}>
       <Row gap={spacing.sm} wrap>
         <Badge label={SOURCE_LABEL[e.source] ?? e.source} tone="muted" />
-        {e.is_estimate && <Badge label="~ Schätzwert – bitte prüfen" tone="warning" />}
+        {e.is_estimate && <Badge label="Schätzwert" tone="warning" />}
       </Row>
       {e.estimate_note && (
         <Text variant="small" tone="secondary">

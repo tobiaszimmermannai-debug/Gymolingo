@@ -27,8 +27,8 @@ import { confirm } from '@/lib/dialog';
 
 const KINDS: StreakKind[] = ['training', 'nutrition', 'protein', 'steps', 'checkin', 'weight'];
 const REASONS: { value: PauseReason; label: string }[] = [
-  { value: 'vacation', label: '🏖️ Urlaub' },
-  { value: 'sick', label: '🤒 Krankheit' },
+  { value: 'vacation', label: 'Urlaub' },
+  { value: 'sick', label: 'Krankheit' },
   { value: 'other', label: 'Sonstiges' },
 ];
 
@@ -72,7 +72,7 @@ export default function Achievements() {
           </View>
         </Row>
         <Text variant="small" tone="secondary" style={{ marginTop: spacing.md }}>
-          XP gibt es für Konstanz: Trainings, Tracking, Proteinziel, Schritte, Check-ins und Challenges – nicht für Gewichtsverlust.
+          XP gibt es für Konstanz, nicht für Gewichtsverlust.
         </Text>
       </Card>
 
@@ -106,7 +106,7 @@ export default function Achievements() {
                 )}
                 {s.atRisk && (
                   <Text variant="small" tone="warning" style={{ marginTop: 4 }}>
-                    Heute noch offen – deine Serie läuft weiter, sobald du es erledigst.
+                    Heute noch offen.
                   </Text>
                 )}
               </Card>

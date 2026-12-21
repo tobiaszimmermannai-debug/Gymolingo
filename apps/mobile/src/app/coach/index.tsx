@@ -41,7 +41,7 @@ export default function Coach() {
   return (
     <Screen
       title="Coach"
-      subtitle={ai ? 'KI-Coach · nutzt nur deine gespeicherten Daten' : availability === 'no_key' ? 'Ohne KI · ✨ oben rechts: KI kostenlos aktivieren' : 'Dein Coach · rechnet mit deinen echten Daten'}
+      subtitle={ai ? 'KI-Coach mit deinen Daten' : availability === 'no_key' ? 'Ohne KI. Oben rechts aktivieren.' : 'Rechnet mit deinen Daten'}
       back
       scroll={false}
       testID="coach-screen"
@@ -82,7 +82,7 @@ export default function Coach() {
               <Row style={{ alignItems: 'flex-start' }}>
                 <Ionicons name="sparkles" size={20} color={colors.accent} />
                 <Text variant="small" tone="secondary" style={{ flex: 1 }}>
-                  Ich kenne deine Trainings, Ernährung, Gewichtsentwicklung und Schritte. Alle Zahlen werden direkt aus deinen Einträgen berechnet – ich erfinde keine Daten. Bei Schmerzen oder gesundheitlichen Fragen wende dich bitte an eine Ärztin oder einen Arzt.
+                  Ich kenne deine Trainings, Ernährung, dein Gewicht und deine Schritte. Alle Zahlen kommen aus deinen Einträgen. Bei Schmerzen oder gesundheitlichen Fragen frag bitte eine Ärztin oder einen Arzt.
                 </Text>
               </Row>
             </Card>

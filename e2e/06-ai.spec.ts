@@ -66,7 +66,7 @@ test('Gemini key on the device: coach, body fat from photos, daily limit display
   await expect(page.getByTestId('coach-msg-assistant')).toHaveCount(3);
   expect(google.calls.length).toBe(before); // blocked: Google is not called again
   await page.goto('/settings/ai');
-  await expect(page.getByTestId('ai-blocked')).toContainText('gesperrt bis');
+  await expect(page.getByTestId('ai-blocked')).toContainText('pausiert bis');
 
   // key can be removed again
   page.once('dialog', (d) => d.accept());

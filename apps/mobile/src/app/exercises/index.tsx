@@ -88,7 +88,7 @@ export default function Exercises() {
         )}
         ListEmptyComponent={
           <Row style={{ paddingVertical: spacing.xl }}>
-            <Text tone="secondary">Keine Übung gefunden – lege eine eigene an.</Text>
+            <Text tone="secondary">Keine Übung gefunden. Lege eine eigene an.</Text>
           </Row>
         }
       />

@@ -14,7 +14,7 @@ export default function PrivacySettings() {
   return (
     <Screen title="Datenschutz & Teilen" back testID="privacy-settings">
       <Text variant="small" tone="secondary">
-        Nur bestätigte Freunde sehen, was du hier freigibst – und nur als zusammengefasste Werte (z. B. Anzahl Trainings, Schritte der Woche). Rohdaten wie einzelne Mahlzeiten sind nie für andere lesbar.
+        Nur bestätigte Freunde sehen, was du freigibst, und nur als Summen (z. B. Trainings oder Schritte der Woche). Einzelne Mahlzeiten sieht niemand.
       </Text>
       <Card>
         <ToggleRow label="In der Suche auffindbar" description="Andere können dich über deinen Benutzernamen finden" value={p.searchable} onChange={(v) => savePrivacy({ searchable: v })} testID="privacy-searchable" />

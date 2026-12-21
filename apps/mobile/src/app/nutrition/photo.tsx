@@ -80,7 +80,7 @@ export default function PhotoMeal() {
         fiber_g: null,
         source: 'ai' as const,
         is_estimate: true,
-        estimate_note: `KI-Fotoschätzung (${CONF_LABEL[i.confidence]}) – Portionsgröße bitte prüfen`,
+        estimate_note: `KI-Fotoschätzung (${CONF_LABEL[i.confidence]}), Portion prüfen`,
         logged_at: nowISO(),
       })),
     );
@@ -98,7 +98,7 @@ export default function PhotoMeal() {
           <Text tone="secondary" style={{ marginTop: 6 }}>
             {availability === 'disabled'
               ? 'Diese Installation läuft ohne KI. Nutze Suche, Barcode oder Schnelleintrag.'
-              : 'Hinterlege einmalig einen kostenlosen Gemini-Schlüssel – dann schätzt die KI Mahlzeiten aus Fotos.'}
+              : 'Mit einem kostenlosen Gemini-Schlüssel schätzt die KI Mahlzeiten aus Fotos.'}
           </Text>
           {availability === 'no_key' && <Button title="Schlüssel einrichten" style={{ marginTop: spacing.md }} onPress={() => router.push('/settings/ai')} testID="meal-photo-setup-key" />}
           <Button title="Stattdessen Schnelleintrag" variant="secondary" style={{ marginTop: spacing.sm }} onPress={() => router.replace(`/nutrition/quick?date=${date}&meal=${m}`)} />
@@ -110,7 +110,7 @@ export default function PhotoMeal() {
   return (
     <Screen title="Mahlzeit per Foto" back footer={items?.length ? <Button title={`${items.length} Einträge speichern`} onPress={save} testID="save-photo-items" /> : undefined}>
       <Text variant="small" tone="secondary">
-        Die KI schätzt Lebensmittel und Mengen. Fotos werden nur zur Analyse gesendet und nicht gespeichert. Prüfe die Werte – besonders Portionsgrößen und versteckte Fette (Öl, Soßen).
+        Die KI schätzt Lebensmittel und Mengen. Das Foto wird nicht gespeichert. Prüf vor allem Portionen und Öl oder Soßen.
       </Text>
       {image ? (
         <Image source={{ uri: image.uri }} style={{ width: '100%', height: 240, borderRadius: radius.xl, backgroundColor: colors.surface }} resizeMode="cover" accessibilityLabel="Mahlzeitenfoto" />

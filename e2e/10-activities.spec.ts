@@ -39,5 +39,5 @@ test('activity catalog: search, sports and everyday activities with calories', a
   await expect(page.getByTestId('cardio-entry').filter({ hasText: 'Fußball' })).toContainText('1.275 kcal');
   await expect(page.getByTestId('add-cardio-soccer')).toBeVisible();
   await page.getByTestId('tab-index').click();
-  await expect(page.getByTestId('home-coach-card')).toContainText('ca. 1.429 kcal verbrannt');
+  await expect(page.getByTestId('home-coach-card')).toContainText('ca. 1.429 kcal');
 });

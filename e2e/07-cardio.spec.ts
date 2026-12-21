@@ -35,7 +35,7 @@ test('running and EMS: calories, pace, training list, briefing, progress and opt
 
   // briefing + progress
   await page.getByTestId('tab-index').click();
-  await expect(page.getByTestId('home-coach-card')).toContainText('ca. 606 kcal verbrannt');
+  await expect(page.getByTestId('home-coach-card')).toContainText('ca. 606 kcal');
   await page.getByTestId('tab-progress').click();
   await expect(page.getByTestId('kpi-cardio')).toContainText('2×');
   await expect(page.getByTestId('kpi-cardio')).toContainText('5 km · 606 kcal');

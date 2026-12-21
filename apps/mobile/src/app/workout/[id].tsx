@@ -41,9 +41,9 @@ export default function WorkoutDetail() {
     <Screen testID="workout-detail" title={session.name} subtitle={formatDateDE(session.date, true)} back right={<Button title={editing ? 'Fertig' : 'Bearbeiten'} size="sm" variant="secondary" onPress={() => setEditing((e) => !e)} />}>
       {done === '1' && (
         <Card variant="accent" testID="workout-complete-banner">
-          <Text variant="h1">Training abgeschlossen! 🎉</Text>
+          <Text variant="h1">Training abgeschlossen</Text>
           <Text tone="secondary" style={{ marginTop: 4 }}>
-            +{xp} XP{prs.length ? ` · ${prs.length} neue Rekorde` : ''}. Prüfe deine Sätze – falls etwas nicht stimmt, tippe auf „Bearbeiten".
+            +{xp} XP{prs.length ? ` · ${prs.length} neue Rekorde` : ''}. Stimmt etwas nicht? Tippe auf „Bearbeiten“.
           </Text>
         </Card>
       )}
@@ -55,7 +55,7 @@ export default function WorkoutDetail() {
       </Row>
 
       {prs.length > 0 && (
-        <Section title="Persönliche Rekorde 🏆">
+        <Section title="Neue Rekorde">
           <Card padding={spacing.md} testID="pr-list">
             {prs.map((p) => (
               <Row key={`${p.exercise_id}-${p.type}`} style={{ paddingVertical: 6 }}>

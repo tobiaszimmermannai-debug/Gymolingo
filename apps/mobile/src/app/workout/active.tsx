@@ -101,7 +101,7 @@ export default function ActiveWorkout() {
       }
       return;
     }
-    const ok = await confirm('Training abschließen?', open ? `${open} nicht abgehakte Sätze werden nicht gespeichert.` : 'Stark! Alle Sätze sind erledigt.', 'Abschließen');
+    const ok = await confirm('Training abschließen?', open ? `${open} nicht abgehakte Sätze werden nicht gespeichert.` : 'Alle Sätze sind erledigt.', 'Abschließen');
     if (!ok) return;
     finishWorkout(session);
     haptic('success');
@@ -259,7 +259,7 @@ function ExerciseBlock({
             <Ionicons name="trending-up" size={16} color={colors.accent} />
             <Text variant="smallMedium" style={{ flex: 1 }} testID={`suggestion-${exerciseId}`}>
               {suggestion.kind === 'first_time'
-                ? 'Erstes Mal – finde dein Arbeitsgewicht'
+                ? 'Erstes Mal: Arbeitsgewicht finden'
                 : `Ziel: ${formatKg(suggestion.weight_kg)} × ${suggestion.reps.join('/')}`}
             </Text>
             {suggestion.kind !== 'first_time' && (

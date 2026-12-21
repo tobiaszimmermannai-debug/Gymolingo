@@ -49,7 +49,7 @@ export default function CustomFood() {
   return (
     <Screen title="Eigenes Lebensmittel" back footer={<Button title="Speichern & eintragen" onPress={save} testID="save-custom-food" />}>
       <Text variant="small" tone="secondary">
-        Werte pro 100 g bzw. 100 ml – steht auf der Nährwerttabelle der Verpackung.
+        Werte pro 100 g bzw. 100 ml, wie auf der Verpackung.
       </Text>
       <Input label="Name" value={name} onChangeText={setName} testID="cf-name" />
       <Input label="Marke (optional)" value={brand} onChangeText={setBrand} />

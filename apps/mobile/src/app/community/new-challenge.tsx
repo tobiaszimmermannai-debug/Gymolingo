@@ -50,7 +50,7 @@ export default function NewChallenge() {
       </Text>
       {friends.length === 0 ? (
         <Text variant="small" tone="muted">
-          Du hast noch keine Freunde – die Challenge startet dann nur mit dir. Füge zuerst Freunde hinzu, um sie einzuladen.
+          Du hast noch keine Freunde. Lade zuerst welche ein, sonst trittst du allein an.
         </Text>
       ) : (
         <ChipGroup multi options={friends.map((f) => ({ value: f.user_id, label: `${f.avatar_emoji} ${f.display_name}` }))} value={invite} onChange={(v) => setInvite(v as string[])} testIDPrefix="invite" />
