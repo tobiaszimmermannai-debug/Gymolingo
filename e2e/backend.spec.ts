@@ -214,7 +214,7 @@ test('offline logging is kept locally and synced when back online', async ({ pag
   await page.getByTestId('open-settings').click();
   await page.getByTestId('settings-account').click();
   await page.getByTestId('sync-now').click();
-  await expect(page.getByText(/offline – Änderungen werden später übertragen/)).toBeVisible();
+  await expect(page.getByText(/offline, Änderungen folgen später/)).toBeVisible();
   await expect(page.getByText(/Änderungen ausstehend/)).toBeVisible();
 
   await context.setOffline(false);
