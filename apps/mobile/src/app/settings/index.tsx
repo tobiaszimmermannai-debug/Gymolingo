@@ -71,7 +71,7 @@ export default function Settings() {
         </Card>
       )}
       <Text variant="small" tone="muted" align="center">
-        Gymolingo 0.1 · Richtwerte, keine medizinische Beratung.{'\n'}Produktdaten: Open Food Facts (ODbL) · Schrift: Barlow (OFL)
+        Gymbody 0.1 · Richtwerte, keine medizinische Beratung.{'\n'}Produktdaten: Open Food Facts (ODbL) · Schrift: Barlow (OFL)
       </Text>
     </Screen>
   );

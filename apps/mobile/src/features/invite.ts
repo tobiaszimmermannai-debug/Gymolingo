@@ -20,7 +20,7 @@ export function appUrl(): string {
 
 export const inviteUrl = (code: string | null) => (code ? `${appUrl()}/invite?c=${code}` : `${appUrl()}/`);
 
-export const inviteMessage = (url: string) => `Trainierst du mit mir? Gymolingo: Training, Ernährung und Coach, kostenlos im Browser. Über „Zum Home-Bildschirm“ bekommst du das App-Icon.\n${url}`;
+export const inviteMessage = (url: string) => `Trainierst du mit mir? Gymbody: Training, Ernährung und Coach, kostenlos im Browser. Über „Zum Home-Bildschirm“ bekommst du das App-Icon.\n${url}`;
 
 /** Normalizes a code from a link or manual input. */
 export const cleanInviteCode = (raw: string) => raw.trim().toLowerCase().replace(/[^a-z0-9]/g, '');

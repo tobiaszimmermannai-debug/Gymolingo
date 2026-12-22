@@ -52,7 +52,7 @@ export default function InviteLanding() {
           <>
             <Ionicons name="barbell" size={56} color={colors.accent} />
             <Text variant="h1" style={{ textAlign: 'center' }} testID="invite-from">
-              Willkommen bei Gymolingo
+              Willkommen bei Gymbody
             </Text>
             {code ? (
               <Text tone="warning" style={{ textAlign: 'center' }} testID="invite-invalid">

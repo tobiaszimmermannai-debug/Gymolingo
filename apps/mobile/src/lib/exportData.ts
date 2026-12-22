@@ -7,5 +7,5 @@ export async function shareExport(filename: string, json: string): Promise<void>
   if (f.exists) f.delete();
   f.create();
   f.write(json);
-  if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(f.uri, { mimeType: 'application/json', dialogTitle: 'Gymolingo-Datenexport' });
+  if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(f.uri, { mimeType: 'application/json', dialogTitle: 'Gymbody-Datenexport' });
 }

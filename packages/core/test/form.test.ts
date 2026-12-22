@@ -368,3 +368,61 @@ describe('more exercises', () => {
     expect(FORM_EXERCISE_MAP.plank.mode).toBe('hold');
   });
 });
+
+describe('real gym conditions', () => {
+  const squat = (x: number, lo = 85) => sideLegs(lerp(175, lo)(x), 'balance');
+  /** reps back to back from the very first frame, optional landmark visibility override */
+  function feed(a: ReturnType<typeof createFormAnalyzer>, t0: number, reps: number, poseAt: (k: number) => Pose, hide: number[] = [], hold = 0) {
+    const out: ReturnType<typeof a.update>[] = [];
+    let t = t0;
+    const push = (k: number) => {
+      const f = frame(t, poseAt(k));
+      for (const i of hide) f.image[i] = { ...f.image[i], visibility: 0.2 };
+      out.push(a.update(f));
+      t += 1000 / 30;
+    };
+    for (let i = 0; i < hold; i++) push(0);
+    for (let r = 0; r < reps; r++) for (let i = 0; i <= 60; i++) push((1 - Math.cos((2 * Math.PI * i) / 60)) / 2);
+    return { out, t, reps: out.filter((f) => f.rep).length };
+  }
+
+  it('counts from the first rep without holding still first', () => {
+    const a = createFormAnalyzer('squat');
+    expect(feed(a, 0, 3, (x) => squat(x)).reps).toBe(3);
+  });
+
+  it('knee hidden behind a plate or bench: still counts, softer grading', () => {
+    const a = createFormAnalyzer('squat');
+    const r = feed(a, 0, 3, (x) => squat(x), [25, 26], 30);
+    expect(r.reps).toBe(3);
+    expect(r.out[r.out.length - 1].partial).toBe(true);
+    const b = createFormAnalyzer('squat');
+    const shallow = feed(b, 0, 2, (x) => squat(x, 122), [25, 26], 30);
+    expect(shallow.reps).toBe(2);
+    expect(b.summary().results.every((x) => x.status !== 'bad')).toBe(true);
+  });
+
+  it('short occlusion keeps the state, longer ones pause', () => {
+    const a = createFormAnalyzer('squat');
+    let t = 0;
+    for (let i = 0; i < 30; i++, t += 33) a.update(frame(t, squat(0)));
+    let f = a.update(frame(t, squat(0), 0.1));
+    for (let i = 0; i < 10; i++, t += 33) f = a.update(frame(t, squat(0), 0.1));
+    expect(f.visible).toBe(true);
+    for (let i = 0; i < 20; i++, t += 33) f = a.update(frame(t, squat(0), 0.1));
+    expect(f).toMatchObject({ visible: false, cue: 'Ganzen Körper ins Bild bringen' });
+  });
+
+  it('user corrections teach it to count smaller movements', () => {
+    const a = createFormAnalyzer('squat');
+    const small = (x: number) => squat(x, 144);
+    const before = feed(a, 0, 2, small, [], 30);
+    expect(before.reps).toBe(0);
+    a.learn(1);
+    a.learn(1);
+    expect(a.sensitivity()).toBeLessThan(0.8);
+    expect(feed(a, before.t, 2, small, [], 15).reps).toBe(2);
+    a.learn(-1);
+    expect(a.sensitivity()).toBeGreaterThan(0.75);
+  });
+});

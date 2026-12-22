@@ -1,5 +1,5 @@
-/** Plays a local form check recording; share/save and delete. */
-import { useEffect, useState } from 'react';
+/** Plays a local form check recording (by default only the part with the reps); share/save and delete. */
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { router } from 'expo-router';
 import { FORM_EXERCISE_MAP } from '@gymolingo/core';
@@ -7,6 +7,7 @@ import { Screen, Row } from '@/ui/Screen';
 import { Text } from '@/ui/Text';
 import { Card } from '@/ui/Card';
 import { Button } from '@/ui/Button';
+import { Segmented } from '@/ui/Chip';
 import { colors, radius, spacing } from '@/ui/theme';
 import { confirm } from '@/lib/dialog';
 import { deleteRecording, getRecordingBlob, listRecordings, type RecordingMeta } from './recordings.web';
@@ -16,6 +17,8 @@ export function RecordingPlayer({ id }: { id: string }) {
   const [meta, setMeta] = useState<RecordingMeta | null | undefined>(undefined);
   const [url, setUrl] = useState<string | null>(null);
   const [blob, setBlob] = useState<Blob | null>(null);
+  const [part, setPart] = useState<'reps' | 'all'>('reps');
+  const videoRef = useRef<HTMLVideoElement | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -38,7 +41,36 @@ export function RecordingPlayer({ id }: { id: string }) {
   }, [id]);
 
   const ext = meta?.mimeType.includes('mp4') ? 'mp4' : 'webm';
-  const fileName = meta ? `gymolingo-${meta.exercise}-${meta.createdAt.slice(0, 10)}.${ext}` : 'aufnahme';
+  const fileName = meta ? `gymbody-${meta.exercise}-${meta.createdAt.slice(0, 10)}.${ext}` : 'aufnahme';
+
+  const trimmed = !!meta && (meta.trimStartMs !== undefined || meta.trimEndMs !== undefined);
+  const onlyReps = trimmed && part === 'reps';
+  const startS = (meta?.trimStartMs ?? 0) / 1000;
+  const endS = meta?.trimEndMs !== undefined ? meta.trimEndMs / 1000 : null;
+
+  // jump to the first rep and stop after the last one
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v || !url) return;
+    const toStart = () => {
+      if (onlyReps && (v.currentTime < startS - 0.2 || (endS !== null && v.currentTime >= endS))) v.currentTime = startS;
+    };
+    const onTime = () => {
+      if (onlyReps && endS !== null && v.currentTime >= endS) {
+        v.pause();
+        v.currentTime = startS;
+      }
+    };
+    if (v.readyState >= 1) toStart();
+    v.addEventListener('loadedmetadata', toStart);
+    v.addEventListener('play', toStart);
+    v.addEventListener('timeupdate', onTime);
+    return () => {
+      v.removeEventListener('loadedmetadata', toStart);
+      v.removeEventListener('play', toStart);
+      v.removeEventListener('timeupdate', onTime);
+    };
+  }, [url, onlyReps, startS, endS]);
 
   const share = async () => {
     if (!blob) return;
@@ -65,8 +97,19 @@ export function RecordingPlayer({ id }: { id: string }) {
       ) : (
         <>
           <View style={{ borderRadius: radius.xl, overflow: 'hidden', backgroundColor: '#000' }}>
-            <video src={url} controls playsInline style={{ width: '100%', maxHeight: '70vh', display: 'block', background: '#000' }} data-testid="recording-video" />
+            <video ref={videoRef} src={url} controls playsInline style={{ width: '100%', maxHeight: '70vh', display: 'block', background: '#000' }} data-testid="recording-video" />
           </View>
+          {trimmed && (
+            <Segmented
+              options={[
+                { value: 'reps', label: 'Nur die Übung' },
+                { value: 'all', label: 'Ganzes Video' },
+              ]}
+              value={part}
+              onChange={setPart}
+              testIDPrefix="recording-part"
+            />
+          )}
           <Row gap={spacing.sm}>
             {[
               ['Wdh.', meta.reps, colors.text],

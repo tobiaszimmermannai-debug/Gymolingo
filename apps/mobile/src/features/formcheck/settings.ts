@@ -5,6 +5,9 @@ import { setPrefs, useDB } from '@/data/store';
 
 export const DEFAULT_MAX_RECORDINGS = 3;
 export const MAX_RECORDINGS_LIMIT = 10;
+/** countdown choices before the recording starts (seconds) */
+export const START_DELAYS = [0, 3, 5, 10, 15] as const;
+export const DEFAULT_START_DELAY = 5;
 
 export function useFormSettings() {
   const f = useDB((s) => s.prefs.formCheck);
@@ -18,6 +21,7 @@ export function useFormSettings() {
     accuracy: f?.accuracy ?? 'full',
     exercise,
     facing: f?.facing ?? 'user',
+    startDelay: f?.startDelay ?? DEFAULT_START_DELAY,
   };
 }
 

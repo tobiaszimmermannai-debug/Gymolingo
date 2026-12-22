@@ -1,11 +1,13 @@
 /**
  * Form check recordings in the browser's IndexedDB: videos stay on this device,
- * they are never synced or uploaded. Only the newest `max` recordings are kept.
+ * they are never synced or uploaded. The newest `max` recordings per exercise are kept.
  */
 import { useEffect, useState } from 'react';
 import type { RecordingMeta } from './recordings';
+import { recordingGroup } from './recordingGroup';
 
 export type { RecordingMeta } from './recordings';
+export { recordingGroup } from './recordingGroup';
 
 const DB_NAME = 'gymolingo-formcheck';
 const META = 'meta';
@@ -59,10 +61,17 @@ export async function deleteRecording(id: string): Promise<void> {
   changed();
 }
 
-/** keeps the newest `max` recordings */
-export async function trimRecordings(max: number): Promise<void> {
+/** keeps the newest `max` recordings of every exercise (or only of `group`) */
+export async function trimRecordings(max: number, group?: string): Promise<void> {
   const all = await listRecordings();
-  const old = all.slice(Math.max(0, max));
+  const seen = new Map<string, number>();
+  const old = all.filter((r) => {
+    const g = recordingGroup(r);
+    if (group !== undefined && g !== group) return false;
+    const n = (seen.get(g) ?? 0) + 1;
+    seen.set(g, n);
+    return n > Math.max(0, max);
+  });
   if (!old.length) return;
   await run([META, BLOBS], 'readwrite', (tx) => {
     for (const r of old) {
@@ -78,8 +87,12 @@ export async function saveRecording(meta: RecordingMeta, blob: Blob, max: number
     tx.objectStore(META).put(meta);
     tx.objectStore(BLOBS).put(blob, meta.id);
   });
-  await trimRecordings(max);
+  await trimRecordings(max, recordingGroup(meta));
   changed();
+}
+
+export async function countRecordings(group: string): Promise<number> {
+  return (await listRecordings()).filter((r) => recordingGroup(r) === group).length;
 }
 
 export async function getRecordingBlob(id: string): Promise<Blob | null> {

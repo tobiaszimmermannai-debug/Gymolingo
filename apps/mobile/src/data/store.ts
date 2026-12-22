@@ -65,7 +65,7 @@ export interface DBState {
     /** own fun status ("🥤 Monster Zero White intus"); pending = not yet on the server */
     status?: { emoji: string; text: string; until: string | null; pending?: boolean } | null;
     /** camera form check: stored recordings (local only), voice, model accuracy, last choices */
-    formCheck?: { maxRecordings?: number; voice?: boolean; accuracy?: 'lite' | 'full'; exercise?: string; facing?: 'user' | 'environment' };
+    formCheck?: { maxRecordings?: number; voice?: boolean; accuracy?: 'lite' | 'full'; exercise?: string; facing?: 'user' | 'environment'; startDelay?: number };
   };
 }
 

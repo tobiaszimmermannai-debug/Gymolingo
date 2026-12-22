@@ -19,12 +19,12 @@ export function buildExport(): string {
   }
   return JSON.stringify(
     {
-      app: 'Gymolingo',
+      app: 'Gymbody',
       format: 'gymolingo-export-v1',
       exported_at: new Date().toISOString(),
       user_id: s.userId,
       account: !!s.accountUserId,
-      note: 'Vollständiger Export aller in Gymolingo gespeicherten personenbezogenen Daten (DSGVO Art. 15/20). Fortschrittsbilder liegen als Dateien auf dem Gerät bzw. im privaten Speicher.',
+      note: 'Vollständiger Export aller in Gymbody gespeicherten personenbezogenen Daten (DSGVO Art. 15/20). Fortschrittsbilder liegen als Dateien auf dem Gerät bzw. im privaten Speicher.',
       tables,
     },
     null,

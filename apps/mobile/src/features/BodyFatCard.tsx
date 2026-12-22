@@ -38,7 +38,7 @@ export function BodyFatCard({ withPhotos = false }: { withPhotos?: boolean }) {
     if (!consent) {
       const ok = await confirm(
         'Fotos an die KI senden?',
-        'Für die Schätzung werden bis zu 3 verkleinerte Fortschrittsfotos an Google Gemini übertragen. Gymolingo speichert sie dafür nicht zusätzlich; Google verarbeitet sie gemäß den Gemini-API-Bedingungen. Du kannst die Einwilligung jederzeit hier widerrufen.',
+        'Für die Schätzung werden bis zu 3 verkleinerte Fortschrittsfotos an Google Gemini übertragen. Gymbody speichert sie dafür nicht zusätzlich; Google verarbeitet sie gemäß den Gemini-API-Bedingungen. Du kannst die Einwilligung jederzeit hier widerrufen.',
         'Einverstanden',
       );
       if (!ok) return;

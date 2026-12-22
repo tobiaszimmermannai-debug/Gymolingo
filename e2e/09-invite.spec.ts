@@ -27,7 +27,7 @@ test('share the app: QR code, WhatsApp and copy link (local mode = plain app lin
 
 test('invite link with an unknown code still lets you start', async ({ page }) => {
   await page.goto('/invite?c=abcdef123456');
-  await expect(page.getByTestId('invite-from')).toHaveText('Willkommen bei Gymolingo');
+  await expect(page.getByTestId('invite-from')).toHaveText('Willkommen bei Gymbody');
   await page.getByTestId('invite-start').click();
   await expect(page.getByTestId('onboarding-start')).toBeVisible();
 });

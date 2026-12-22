@@ -1,5 +1,5 @@
 /**
- * Gymolingo design tokens. Dark, sporty and calm: graphite neutrals, one
+ * Gymbody design tokens. Dark, sporty and calm: graphite neutrals, one
  * accent (the blue of the app icon), no glows. Barlow for UI text, Barlow
  * Condensed for headlines and numbers.
  */

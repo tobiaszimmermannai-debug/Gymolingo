@@ -123,6 +123,19 @@ export class PoseCtx {
     return sides.every((s) => joints.every((j) => this.vis(s, j) >= MIN_VISIBILITY));
   }
 
+  /**
+   * Partly hidden body (bench, plates, dumbbells in front of a joint): every joint
+   * is inside the frame and estimated, at least half of them are clearly visible.
+   */
+  partlyVisible(joints: Joint[], both: boolean): boolean {
+    const inFrame = (s: Side, j: Joint) => {
+      const l = this.frame.image[POSE_INDEX[s][j]];
+      return !!l && l.x > -0.02 && l.x < 1.02 && l.y > -0.02 && l.y < 1.02 && (l.visibility ?? 1) >= 0.05;
+    };
+    const ok = (s: Side) => joints.every((j) => inFrame(s, j)) && joints.filter((j) => this.vis(s, j) >= MIN_VISIBILITY).length >= Math.ceil(joints.length / 2);
+    return both ? ok('left') && ok('right') : ok(this.side);
+  }
+
   /** 3D joint angle a-b-c on one side */
   angle(side: Side, a: Joint, b: Joint, c: Joint): number {
     return jointAngle(this.world(side, a), this.world(side, b), this.world(side, c));

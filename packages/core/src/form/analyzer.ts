@@ -46,6 +46,8 @@ export interface FormFeedback {
   trails: TrailPoint[][];
   /** hold exercises (plank): time in a valid position */
   holdMs: number;
+  /** some required joints are hidden (equipment, weights): counting goes on, grading is softer */
+  partial?: boolean;
 }
 
 export interface SetSummary {
@@ -67,7 +69,11 @@ const worse = (a: RuleResult | null, b: RuleResult | null) => (!a ? b : !b ? a :
 export const STATUS_LABEL_DE: Record<FormStatus | 'none', string> = { good: 'Sauber', ok: 'Okay', bad: 'Korrigieren', none: 'Nicht erkannt' };
 
 const ALPHA = 0.35;
-const STABLE_MS = 400;
+const STABLE_MS = 300;
+/** short occlusions (arm in front of the knee, plate passing) keep the last state */
+const GRACE_MS = 700;
+/** values kept to find the start position without holding still first */
+const HIST_MS = 3000;
 const REP_TIMEOUT_MS = 15000;
 const BANNER_MS = 1800;
 const DEBOUNCE_FRAMES = 3;
@@ -113,7 +119,33 @@ export function createFormAnalyzer(id: FormExerciseId) {
   let freeKey: 'wrist' | 'hip' | 'shoulder' = 'wrist';
   const freeHist: { t: number; v: Record<string, number> }[] = [];
 
+  // learned sensitivity: user corrections (+1 missed rep / -1 false rep) scale the minimal range
+  let romScale = 1;
+  const minRom = () => ex.minRom * romScale;
+  /** recent smoothed values (rep mode) */
+  const hist: { t: number; v: number }[] = [];
+  let lastVisibleAt = -Infinity;
+  let lastFb: FormFeedback | null = null;
+  /** this frame: only part of the body visible */
+  let partialNow = false;
+  let lastPose: PoseCtx | null = null;
+
   const applies = (r: FormRule, view: View) => !r.views || r.views.includes(view);
+
+  /** start position from the movement itself: the end of the range opposite to the rep direction */
+  function inferRest(pose: PoseCtx, need: number) {
+    if (ex.direction === 'auto' || hist.length < 3) return;
+    let hi = -Infinity;
+    let lo = Infinity;
+    for (const h of hist) {
+      hi = Math.max(hi, h.v);
+      lo = Math.min(lo, h.v);
+    }
+    if (hi - lo < need) return;
+    rest = fixedDir === -1 ? hi : lo;
+    startLean = pose.leanSigned;
+    startPose = pose;
+  }
 
   function finalizeSettle(t: number) {
     if (!settle) return;
@@ -139,6 +171,8 @@ export function createFormAnalyzer(id: FormExerciseId) {
       if (r.when !== when || !applies(r, ctx.pose.view) || (onlyAlways && !r.always)) continue;
       worst = worse(worst, r.check(ctx));
     }
+    // hidden joints are guessed by the model: no red verdicts on guesses
+    if (partialNow && worst?.status === 'bad') return { ...worst, status: 'ok' };
     return worst;
   }
 
@@ -156,7 +190,7 @@ export function createFormAnalyzer(id: FormExerciseId) {
         return xs.length ? Math.max(...xs) - Math.min(...xs) : 0;
       };
       const best = (['wrist', 'hip', 'shoulder'] as const).reduce((a, k) => (range(k) > range(a) ? k : a), freeKey);
-      if (best !== freeKey && range(best) > ex.minRom && range(best) > 1.5 * range(freeKey)) {
+      if (best !== freeKey && range(best) > minRom() && range(best) > 1.5 * range(freeKey)) {
         freeKey = best;
         ema = rest = null;
         lockedDir = null;
@@ -203,17 +237,31 @@ export function createFormAnalyzer(id: FormExerciseId) {
     const pose = new PoseCtx(frame, ex.required);
     const t = frame.t;
     const base = { reps: results.length, lastRep, trails, rep: null as RepResult | null, holdMs };
-    const visible = pose.visible(ex.required, !!ex.bothSides && pose.view !== 'side');
+    const both = !!ex.bothSides && pose.view !== 'side';
+    let visible = pose.visible(ex.required, both);
+    partialNow = false;
+    if (!visible && ex.id !== 'free') {
+      // front view with one arm/leg hidden: go on with the visible side
+      partialNow = pose.partlyVisible(ex.required, both) || (both && pose.visible(ex.required, false));
+      visible = partialNow;
+    }
     const raw = visible ? (ex.id === 'free' ? freeMetric(pose, frame) : ex.metric(pose)) : null;
     if (raw === null || !Number.isFinite(raw)) {
+      if (lastFb && t - lastVisibleAt < GRACE_MS) return { ...lastFb, rep: null };
       stableSince = null;
       lastHoldT = null;
+      hist.length = 0;
       return { ...base, visible: false, view: visible ? pose.view : null, status: 'none', cue: 'Ganzen Körper ins Bild bringen', phase, ready: rest !== null, metric: null };
     }
+    lastVisibleAt = t;
+    lastPose = pose;
 
     ema = ema === null ? raw : ema + ALPHA * (raw - ema);
 
-    if (ex.mode === 'hold') return updateHold(pose, t, base);
+    if (ex.mode === 'hold') return (lastFb = updateHold(pose, t, base));
+
+    hist.push({ t, v: ema });
+    while (hist.length && t - hist[0].t > HIST_MS) hist.shift();
 
     // holding still = the value stays within a small band (no slow drift into the next rep)
     const stableTol = ex.stableTol ?? (ex.id === 'free' ? 4 : 6);
@@ -244,11 +292,13 @@ export function createFormAnalyzer(id: FormExerciseId) {
         startLean = pose.leanSigned;
         startPose = pose;
       }
+      // started right away without holding still: take the start position from the movement
+      if (rest === null) inferRest(pose, minRom() * 0.8);
       if (rest !== null) {
         const d = ex.direction !== 'auto' ? fixedDir : (lockedDir ?? (Math.sign(ema - rest) || 1));
         // right after a rep: only start the next one once the movement turned around
-        const turned = !settle || d * (ema - settle.best) > Math.max(5, ex.minRom * 0.15);
-        if (turned && d * (ema - rest) > ex.minRom * 0.35) {
+        const turned = !settle || d * (ema - settle.best) > Math.max(5, minRom() * 0.15);
+        if (turned && d * (ema - rest) > minRom() * 0.35) {
           phase = 'out';
           dir = d;
           extreme = ema;
@@ -266,11 +316,11 @@ export function createFormAnalyzer(id: FormExerciseId) {
           extremeCtx = pose;
         }
         if (dir * (extreme - ema) > Math.max(5, exc() * 0.15)) {
-          if (exc() >= ex.minRom) {
+          if (exc() >= minRom()) {
             phase = 'back';
             turnAt = t;
             repWorst = worse(repWorst, evalRules('extreme', ctx(extremeCtx ?? pose, extreme)));
-          } else if (dir * (ema - rest) < ex.minRom * 0.2) {
+          } else if (dir * (ema - rest) < minRom() * 0.2) {
             phase = 'rest'; // half rep, not counted
           }
         }
@@ -324,7 +374,7 @@ export function createFormAnalyzer(id: FormExerciseId) {
         cue = lastRep.cue;
       } else {
         candidate = live?.status ?? 'good';
-        cue = live?.cue ?? (rest === null ? 'Kurz ruhig in der Startposition halten' : null);
+        cue = live?.cue ?? (rest === null ? 'Kurz ruhig in der Startposition halten' : partialNow ? 'Teilweise verdeckt, zählt weiter' : null);
       }
       if (!ex.views.includes(pose.view)) {
         cue = cue ?? (ex.recommended === 'front' ? 'Frontal zur Kamera stellen' : 'Seitlich zur Kamera stellen');
@@ -333,7 +383,21 @@ export function createFormAnalyzer(id: FormExerciseId) {
       show(candidate, cue);
     }
 
-    return { ...base, rep: completed, reps: results.length, lastRep, visible: true, view: pose.view, status: shown, cue: shownCue, phase, ready: rest !== null, metric: Math.round(ema) };
+    lastFb = { ...base, rep: completed, reps: results.length, lastRep, visible: true, view: pose.view, status: shown, cue: shownCue, phase, ready: rest !== null, metric: Math.round(ema), partial: partialNow };
+    return lastFb;
+  }
+
+  /**
+   * User correction from the live screen. +1: a rep was missed, so smaller
+   * movements count from now on (and the start position is taken from the
+   * movement if it was not learned yet). -1: a rep was counted wrongly, so the
+   * minimal range grows a little. Kept across sets.
+   */
+  function learn(delta: number) {
+    if (delta > 0) {
+      romScale = Math.max(0.55, romScale * 0.85);
+      if (rest === null && lastPose) inferRest(lastPose, minRom() * 0.6);
+    } else if (delta < 0) romScale = Math.min(1.4, romScale * 1.1);
   }
 
   /** hold exercises: time counts while the body is in position and not graded red */
@@ -380,9 +444,12 @@ export function createFormAnalyzer(id: FormExerciseId) {
     shownCue = null;
     freeHist.length = 0;
     scale = null;
+    hist.length = 0;
+    lastFb = null;
+    lastVisibleAt = -Infinity;
   }
 
-  return { exercise: ex, update, summary, reset };
+  return { exercise: ex, update, summary, reset, learn, sensitivity: () => romScale };
 }
 
 export type FormAnalyzer = ReturnType<typeof createFormAnalyzer>;

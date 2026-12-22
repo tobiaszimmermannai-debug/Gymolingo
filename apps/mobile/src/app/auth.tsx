@@ -86,7 +86,7 @@ export default function Auth() {
         )}
       </Card>
       <Text variant="small" tone="muted">
-        Mit der Registrierung werden deine Daten auf dem Gymolingo-Server (Supabase) gespeichert und ausschließlich für die App-Funktionen verwendet. Du kannst sie jederzeit exportieren oder dein Konto löschen.
+        Mit der Registrierung werden deine Daten auf dem Gymbody-Server (Supabase) gespeichert und ausschließlich für die App-Funktionen verwendet. Du kannst sie jederzeit exportieren oder dein Konto löschen.
       </Text>
     </Screen>
   );

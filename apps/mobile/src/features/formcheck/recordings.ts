@@ -20,7 +20,14 @@ export interface RecordingMeta {
   size: number;
   /** small JPEG data URL */
   thumb: string;
+  /** picked exercise (catalog / own exercise / pattern id); the limit applies per exercise */
+  item?: string;
+  /** the part with the reps: playback starts/ends here (the file itself stays whole) */
+  trimStartMs?: number;
+  trimEndMs?: number;
 }
+
+export { recordingGroup } from './recordingGroup';
 
 export const recordingsSupported = false;
 
@@ -33,6 +40,9 @@ export async function getRecordingBlob(_id: string): Promise<Blob | null> {
 }
 export async function deleteRecording(_id: string): Promise<void> {}
 export async function trimRecordings(_max: number): Promise<void> {}
+export async function countRecordings(_group: string): Promise<number> {
+  return 0;
+}
 
 export function useRecordings(): { items: RecordingMeta[]; loading: boolean } {
   const [items] = useState<RecordingMeta[]>([]);

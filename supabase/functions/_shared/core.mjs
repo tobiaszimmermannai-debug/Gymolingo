@@ -2692,7 +2692,7 @@ function buildCoachContext(data, today, lookup, birthYear, todayPlan = null) {
     data_gaps: gaps
   };
 }
-var COACH_SYSTEM_PROMPT = `Du bist \u201ECoach", der pers\xF6nliche KI-Fitnesscoach in der App Gymolingo.
+var COACH_SYSTEM_PROMPT = `Du bist \u201ECoach", der pers\xF6nliche KI-Fitnesscoach in der App Gymbody.
 Regeln:
 - Antworte auf Deutsch, kurz und konkret. Keine Schuldzuweisungen, kein Besch\xE4men.
 - Schreibstil: einfache, sachliche S\xE4tze wie ein Trainer im Gespr\xE4ch. Keine Gedankenstriche (\u2013 oder \u2014), keine Emojis, keine Floskeln wie \u201EDu schaffst das!\u201C oder \u201ELass uns loslegen\u201C.
@@ -3738,6 +3738,18 @@ var PoseCtx = class {
     const sides = both ? ["left", "right"] : [this.side];
     return sides.every((s) => joints.every((j) => this.vis(s, j) >= MIN_VISIBILITY));
   }
+  /**
+   * Partly hidden body (bench, plates, dumbbells in front of a joint): every joint
+   * is inside the frame and estimated, at least half of them are clearly visible.
+   */
+  partlyVisible(joints, both) {
+    const inFrame = (s, j) => {
+      const l = this.frame.image[POSE_INDEX[s][j]];
+      return !!l && l.x > -0.02 && l.x < 1.02 && l.y > -0.02 && l.y < 1.02 && (l.visibility ?? 1) >= 0.05;
+    };
+    const ok = (s) => joints.every((j) => inFrame(s, j)) && joints.filter((j) => this.vis(s, j) >= MIN_VISIBILITY).length >= Math.ceil(joints.length / 2);
+    return both ? ok("left") && ok("right") : ok(this.side);
+  }
   /** 3D joint angle a-b-c on one side */
   angle(side, a, b, c) {
     return jointAngle(this.world(side, a), this.world(side, b), this.world(side, c));
@@ -4715,7 +4727,9 @@ var SEVERITY = { good: 0, ok: 1, bad: 2 };
 var worse = (a, b) => !a ? b : !b ? a : SEVERITY[b.status] > SEVERITY[a.status] ? b : a;
 var STATUS_LABEL_DE = { good: "Sauber", ok: "Okay", bad: "Korrigieren", none: "Nicht erkannt" };
 var ALPHA = 0.35;
-var STABLE_MS = 400;
+var STABLE_MS = 300;
+var GRACE_MS = 700;
+var HIST_MS = 3e3;
 var REP_TIMEOUT_MS = 15e3;
 var BANNER_MS = 1800;
 var DEBOUNCE_FRAMES = 3;
@@ -4752,7 +4766,27 @@ function createFormAnalyzer(id) {
   let scale = null;
   let freeKey = "wrist";
   const freeHist = [];
+  let romScale = 1;
+  const minRom = () => ex2.minRom * romScale;
+  const hist = [];
+  let lastVisibleAt = -Infinity;
+  let lastFb = null;
+  let partialNow = false;
+  let lastPose = null;
   const applies = (r, view) => !r.views || r.views.includes(view);
+  function inferRest(pose, need) {
+    if (ex2.direction === "auto" || hist.length < 3) return;
+    let hi = -Infinity;
+    let lo = Infinity;
+    for (const h of hist) {
+      hi = Math.max(hi, h.v);
+      lo = Math.min(lo, h.v);
+    }
+    if (hi - lo < need) return;
+    rest = fixedDir === -1 ? hi : lo;
+    startLean = pose.leanSigned;
+    startPose = pose;
+  }
   function finalizeSettle(t) {
     if (!settle) return;
     const end2 = evalRules("end", { pose: settle.ctx, metric: settle.best, rest: rest ?? settle.best, startLean, start: startPose });
@@ -4775,6 +4809,7 @@ function createFormAnalyzer(id) {
       if (r.when !== when || !applies(r, ctx.pose.view) || onlyAlways && !r.always) continue;
       worst = worse(worst, r.check(ctx));
     }
+    if (partialNow && worst?.status === "bad") return { ...worst, status: "ok" };
     return worst;
   }
   function freeMetric(p, frame2) {
@@ -4791,7 +4826,7 @@ function createFormAnalyzer(id) {
         return xs.length ? Math.max(...xs) - Math.min(...xs) : 0;
       };
       const best = ["wrist", "hip", "shoulder"].reduce((a, k) => range(k) > range(a) ? k : a, freeKey);
-      if (best !== freeKey && range(best) > ex2.minRom && range(best) > 1.5 * range(freeKey)) {
+      if (best !== freeKey && range(best) > minRom() && range(best) > 1.5 * range(freeKey)) {
         freeKey = best;
         ema = rest = null;
         lockedDir = null;
@@ -4835,15 +4870,27 @@ function createFormAnalyzer(id) {
     const pose = new PoseCtx(frame2, ex2.required);
     const t = frame2.t;
     const base = { reps: results.length, lastRep, trails, rep: null, holdMs };
-    const visible = pose.visible(ex2.required, !!ex2.bothSides && pose.view !== "side");
+    const both = !!ex2.bothSides && pose.view !== "side";
+    let visible = pose.visible(ex2.required, both);
+    partialNow = false;
+    if (!visible && ex2.id !== "free") {
+      partialNow = pose.partlyVisible(ex2.required, both) || both && pose.visible(ex2.required, false);
+      visible = partialNow;
+    }
     const raw = visible ? ex2.id === "free" ? freeMetric(pose, frame2) : ex2.metric(pose) : null;
     if (raw === null || !Number.isFinite(raw)) {
+      if (lastFb && t - lastVisibleAt < GRACE_MS) return { ...lastFb, rep: null };
       stableSince = null;
       lastHoldT = null;
+      hist.length = 0;
       return { ...base, visible: false, view: visible ? pose.view : null, status: "none", cue: "Ganzen K\xF6rper ins Bild bringen", phase, ready: rest !== null, metric: null };
     }
+    lastVisibleAt = t;
+    lastPose = pose;
     ema = ema === null ? raw : ema + ALPHA * (raw - ema);
-    if (ex2.mode === "hold") return updateHold(pose, t, base);
+    if (ex2.mode === "hold") return lastFb = updateHold(pose, t, base);
+    hist.push({ t, v: ema });
+    while (hist.length && t - hist[0].t > HIST_MS) hist.shift();
     const stableTol = ex2.stableTol ?? (ex2.id === "free" ? 4 : 6);
     if (stableSince === null || Math.max(stableMax, ema) - Math.min(stableMin, ema) > stableTol) {
       stableSince = t;
@@ -4869,10 +4916,11 @@ function createFormAnalyzer(id) {
         startLean = pose.leanSigned;
         startPose = pose;
       }
+      if (rest === null) inferRest(pose, minRom() * 0.8);
       if (rest !== null) {
         const d = ex2.direction !== "auto" ? fixedDir : lockedDir ?? (Math.sign(ema - rest) || 1);
-        const turned = !settle || d * (ema - settle.best) > Math.max(5, ex2.minRom * 0.15);
-        if (turned && d * (ema - rest) > ex2.minRom * 0.35) {
+        const turned = !settle || d * (ema - settle.best) > Math.max(5, minRom() * 0.15);
+        if (turned && d * (ema - rest) > minRom() * 0.35) {
           phase = "out";
           dir = d;
           extreme2 = ema;
@@ -4890,11 +4938,11 @@ function createFormAnalyzer(id) {
           extremeCtx = pose;
         }
         if (dir * (extreme2 - ema) > Math.max(5, exc() * 0.15)) {
-          if (exc() >= ex2.minRom) {
+          if (exc() >= minRom()) {
             phase = "back";
             turnAt = t;
             repWorst = worse(repWorst, evalRules("extreme", ctx(extremeCtx ?? pose, extreme2)));
-          } else if (dir * (ema - rest) < ex2.minRom * 0.2) {
+          } else if (dir * (ema - rest) < minRom() * 0.2) {
             phase = "rest";
           }
         }
@@ -4944,7 +4992,7 @@ function createFormAnalyzer(id) {
         cue = lastRep.cue;
       } else {
         candidate = live?.status ?? "good";
-        cue = live?.cue ?? (rest === null ? "Kurz ruhig in der Startposition halten" : null);
+        cue = live?.cue ?? (rest === null ? "Kurz ruhig in der Startposition halten" : partialNow ? "Teilweise verdeckt, z\xE4hlt weiter" : null);
       }
       if (!ex2.views.includes(pose.view)) {
         cue = cue ?? (ex2.recommended === "front" ? "Frontal zur Kamera stellen" : "Seitlich zur Kamera stellen");
@@ -4952,7 +5000,14 @@ function createFormAnalyzer(id) {
       }
       show(candidate, cue);
     }
-    return { ...base, rep: completed, reps: results.length, lastRep, visible: true, view: pose.view, status: shown, cue: shownCue, phase, ready: rest !== null, metric: Math.round(ema) };
+    lastFb = { ...base, rep: completed, reps: results.length, lastRep, visible: true, view: pose.view, status: shown, cue: shownCue, phase, ready: rest !== null, metric: Math.round(ema), partial: partialNow };
+    return lastFb;
+  }
+  function learn(delta) {
+    if (delta > 0) {
+      romScale = Math.max(0.55, romScale * 0.85);
+      if (rest === null && lastPose) inferRest(lastPose, minRom() * 0.6);
+    } else if (delta < 0) romScale = Math.min(1.4, romScale * 1.1);
   }
   function updateHold(pose, t, base) {
     const live = evalRules("frame", { pose, metric: ema, rest: ema, startLean, start: startPose });
@@ -4995,8 +5050,11 @@ function createFormAnalyzer(id) {
     shownCue = null;
     freeHist.length = 0;
     scale = null;
+    hist.length = 0;
+    lastFb = null;
+    lastVisibleAt = -Infinity;
   }
-  return { exercise: ex2, update, summary, reset };
+  return { exercise: ex2, update, summary, reset, learn, sensitivity: () => romScale };
 }
 
 // src/form/objectTracker.ts

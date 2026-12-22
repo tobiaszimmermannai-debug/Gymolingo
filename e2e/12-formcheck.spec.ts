@@ -14,7 +14,7 @@ test.use({
   },
 });
 
-/** side-view squats, 2 s per rep after 1.2 s standing still; mode via window.__squatMode */
+/** side-view squats, 2 s per rep after 1.2 s standing still; mode via window.__squatMode ('good' | 'shallow' | 'stand') */
 async function mockSquats(page: Page) {
   await page.addInitScript(() => {
     const w = window as unknown as { __squatMode: string; __gymolingoPoseMock: (t: number) => unknown };
@@ -25,7 +25,7 @@ async function mockSquats(page: Page) {
     w.__gymolingoPoseMock = (t: number) => {
       t0 ??= t;
       const el = t - t0;
-      const k = el < 1200 ? 0 : (1 - Math.cos((2 * Math.PI * ((el - 1200) % 2000)) / 2000)) / 2;
+      const k = el < 1200 || w.__squatMode === 'stand' ? 0 : (1 - Math.cos((2 * Math.PI * ((el - 1200) % 2000)) / 2000)) / 2;
       const bottom = w.__squatMode === 'shallow' ? 125 : 85;
       const knee = 175 + (bottom - 175) * k;
       const ankle = { x: 0.62, y: 0.9 };
@@ -64,16 +64,17 @@ async function mockSquats(page: Page) {
   });
 }
 
-test('camera tab: synthetic squats are counted, graded, recorded locally (max kept)', async ({ page }) => {
+test('camera tab: squats counted and graded, +/- correction, countdown, 2 recordings per exercise, delete', async ({ page }) => {
   await mockSquats(page);
   await completeOnboarding(page);
   await page.getByTestId('tab-camera').click();
   await expect(page.getByTestId('camera-screen')).toBeVisible();
-  await expect(page.getByTestId('camera-recordings-count')).toHaveText('0/3');
+  await expect(page.getByTestId('camera-recordings-count')).toHaveText('max. 3 pro Übung');
 
-  // keep at most 2 recordings
+  // keep at most 2 recordings per exercise, 3 s countdown before recording
   await page.getByTestId('camera-max-minus').click();
   await expect(page.getByTestId('camera-max-value')).toHaveText('2');
+  await page.getByTestId('camera-delay-3').click();
 
   await page.getByTestId('camera-ex-search').fill('kniebeuge');
   await page.getByTestId('camera-ex-squat').click();
@@ -82,16 +83,35 @@ test('camera tab: synthetic squats are counted, graded, recorded locally (max ke
   await expect(page.getByTestId('live-status')).toContainText('Sauber');
   await expect(page.getByTestId('live-rep-dots').locator('div[aria-label*="Sauber"]')).toHaveCount(2);
 
+  // manual correction while standing still
+  await page.evaluate(() => ((window as unknown as { __squatMode: string }).__squatMode = 'stand'));
+  await page.waitForTimeout(2200);
+  const n = Number(await page.getByTestId('live-reps').innerText());
+  await page.getByTestId('live-plus').click();
+  await expect(page.getByTestId('live-reps')).toHaveText(String(n + 1));
+  await page.getByTestId('live-minus').click();
+  await expect(page.getByTestId('live-reps')).toHaveText(String(n));
+
   // shallow reps turn red with a cue
   await page.evaluate(() => ((window as unknown as { __squatMode: string }).__squatMode = 'shallow'));
   await expect(page.getByTestId('live-cue')).toContainText('Zu flach', { timeout: 15_000 });
   await expect(page.getByTestId('live-status')).toContainText('Korrigieren');
 
-  // three recordings, only the newest two stay
+  // the countdown can be cancelled, nothing is recorded
+  await page.getByTestId('live-record').click();
+  await expect(page.getByTestId('live-countdown')).toBeVisible();
+  await page.waitForTimeout(1100);
+  await page.getByTestId('live-record').click();
+  await expect(page.getByTestId('live-countdown')).toHaveCount(0);
+  await expect(page.getByTestId('live-record-time')).toHaveText('Aufnahme 3 s');
+  await page.waitForTimeout(1100);
+
+  // three recordings: the third asks before replacing the oldest
   for (let i = 0; i < 3; i++) {
     await page.getByTestId('live-record').click();
-    await expect(page.getByTestId('live-record-time')).toContainText('0:0');
-    await page.waitForTimeout(1500);
+    if (i === 2) await page.getByTestId('replace-confirm').click();
+    await expect(page.getByTestId('live-record-time')).toContainText('0:0', { timeout: 6000 });
+    await page.waitForTimeout(2300);
     await page.getByTestId('live-record').click();
     await expect(page.getByTestId('live-toast')).toContainText('Aufnahme gespeichert');
     await expect(page.getByTestId('live-toast')).toHaveCount(0, { timeout: 6000 });
@@ -101,20 +121,26 @@ test('camera tab: synthetic squats are counted, graded, recorded locally (max ke
   await expect(page.getByTestId('summary-sheet')).toContainText('Wiederholungen');
   await page.getByTestId('summary-done').click();
   await expect(page.getByTestId('camera-screen')).toBeVisible();
-  await expect(page.getByTestId('camera-recordings-count')).toHaveText('2/2');
+  await expect(page.getByTestId('camera-group')).toHaveCount(1);
+  await expect(page.getByTestId('camera-group-count')).toHaveText('2/2');
   await expect(page.getByTestId('camera-recording')).toHaveCount(2);
 
-  // play and delete one
+  // play and delete one in the player
   await page.getByTestId('camera-recording').first().click();
   await expect(page.getByTestId('recording-screen')).toBeVisible();
-  const duration = await page.locator('video[data-testid="recording-video"]').evaluate(async (v: HTMLVideoElement) => {
+  const width = await page.locator('video[data-testid="recording-video"]').evaluate(async (v: HTMLVideoElement) => {
     if (v.readyState < 1) await new Promise((r) => v.addEventListener('loadedmetadata', r, { once: true }));
     return v.videoWidth;
   });
-  expect(duration).toBeGreaterThan(0);
+  expect(width).toBeGreaterThan(0);
   page.once('dialog', (d) => d.accept());
   await page.getByTestId('recording-delete').click();
-  await expect(page.getByTestId('camera-recordings-count')).toHaveText('1/2');
+  await expect(page.getByTestId('camera-group-count')).toHaveText('1/2');
+
+  // and the other one straight from the list
+  page.once('dialog', (d) => d.accept());
+  await page.getByTestId('camera-recording-delete').click();
+  await expect(page.getByTestId('camera-recording')).toHaveCount(0);
 });
 
 test('real pose model loads from the app and runs on the camera image', async ({ page }) => {

@@ -60,7 +60,7 @@ export default function Scan() {
         <Card>
           <Text variant="h3">Kamera-Zugriff</Text>
           <Text tone="secondary" style={{ marginTop: 4 }}>
-            Zum Scannen benötigt Gymolingo Zugriff auf die Kamera. Alternativ kannst du die Nummer unter dem Barcode eintippen.
+            Zum Scannen benötigt Gymbody Zugriff auf die Kamera. Alternativ kannst du die Nummer unter dem Barcode eintippen.
           </Text>
           <Button title="Kamera erlauben" icon="camera-outline" style={{ marginTop: spacing.md }} onPress={() => requestPerm()} testID="grant-camera" />
         </Card>

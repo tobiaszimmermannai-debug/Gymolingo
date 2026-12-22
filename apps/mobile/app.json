@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Gymolingo",
+    "name": "Gymbody",
     "slug": "gymolingo",
     "version": "0.1.0",
     "orientation": "portrait",
@@ -12,9 +12,9 @@
       "bundleIdentifier": "com.gymolingo.app",
       "supportsTablet": false,
       "infoPlist": {
-        "NSCameraUsageDescription": "Gymolingo nutzt die Kamera zum Scannen von Barcodes und für Fortschrittsbilder.",
-        "NSPhotoLibraryUsageDescription": "Gymolingo benötigt Zugriff auf deine Fotos, um Fortschrittsbilder und Mahlzeitenfotos auszuwählen.",
-        "NSHealthShareUsageDescription": "Gymolingo liest deine Schritte und dein Körpergewicht aus Apple Health."
+        "NSCameraUsageDescription": "Gymbody nutzt die Kamera zum Scannen von Barcodes und für Fortschrittsbilder.",
+        "NSPhotoLibraryUsageDescription": "Gymbody benötigt Zugriff auf deine Fotos, um Fortschrittsbilder und Mahlzeitenfotos auszuwählen.",
+        "NSHealthShareUsageDescription": "Gymbody liest deine Schritte und dein Körpergewicht aus Apple Health."
       }
     },
     "android": {
@@ -35,8 +35,8 @@
     "web": {
       "output": "single",
       "favicon": "./assets/images/favicon.png",
-      "name": "Gymolingo",
-      "shortName": "Gymolingo",
+      "name": "Gymbody",
+      "shortName": "Gymbody",
       "themeColor": "#0B0C0E",
       "backgroundColor": "#0B0C0E"
     },
@@ -59,15 +59,15 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Gymolingo nutzt die Kamera zum Scannen von Barcodes.",
+          "cameraPermission": "Gymbody nutzt die Kamera zum Scannen von Barcodes.",
           "barcodeScannerEnabled": true
         }
       ],
       [
         "expo-image-picker",
         {
-          "photosPermission": "Gymolingo benötigt Zugriff auf deine Fotos für Fortschritts- und Mahlzeitenfotos.",
-          "cameraPermission": "Gymolingo nutzt die Kamera für Fortschritts- und Mahlzeitenfotos."
+          "photosPermission": "Gymbody benötigt Zugriff auf deine Fotos für Fortschritts- und Mahlzeitenfotos.",
+          "cameraPermission": "Gymbody nutzt die Kamera für Fortschritts- und Mahlzeitenfotos."
         }
       ],
       "expo-sharing",

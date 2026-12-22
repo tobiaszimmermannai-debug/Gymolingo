@@ -1,7 +1,8 @@
 /**
  * Live camera form check (web/PWA): camera image with skeleton, traffic light
  * (green clean, yellow okay, red correct), coaching cue, rep counter at the
- * bottom, voice counting and local recordings.
+ * bottom with +/- correction (teaches the counter), voice coach for headphones,
+ * start countdown and local recordings (limit per exercise).
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
@@ -33,13 +34,19 @@ import { useDB, uuid } from '@/data/store';
 import { addSet, toggleSetComplete, updateSet } from '@/data/actions';
 import { createPoseDetector, type DetectedPose, type PoseDetector } from './detector.web';
 import { drawHud, drawScene, viewFit, type Fit } from './draw.web';
-import { saveRecording, recordingsSupported } from './recordings.web';
+import { countRecordings, saveRecording, recordingsSupported } from './recordings.web';
 import { formIcon, saveFormSettings, STATUS_COLORS, useFormSettings } from './settings';
 import { ExercisePicker } from './ExercisePicker';
 import { choiceName } from './choices';
 
 type CamState = 'starting' | 'ready' | 'denied' | 'unsupported' | 'error';
 const MAX_RECORD_MS = 3 * 60 * 1000;
+/** shorter recordings are accidental taps and are not saved */
+const MIN_RECORD_MS = 2000;
+/** taps on the record button closer than this are ignored */
+const TAP_GUARD_MS = 1000;
+/** kept around the reps when playing only the exercise */
+const TRIM_PAD_MS = 1500;
 /** width of the downscaled frames the object tracker works on */
 const TRACK_W = 192;
 
@@ -71,22 +78,48 @@ function pickMime(): string {
   return candidates.find((m) => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported?.(m)) ?? '';
 }
 
-function speak(text: string) {
+/** voice output (plays through headphones when connected); urgent drops what is still queued */
+function speak(text: string, urgent = false) {
   try {
     if (!('speechSynthesis' in window)) return;
+    if (urgent) window.speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
     u.lang = 'de-DE';
-    u.rate = 1.15;
+    u.rate = 1.1;
     window.speechSynthesis.speak(u);
   } catch {
     /* no voice output on this device */
   }
 }
 
+let voiceUnlocked = false;
+/** iPhone only plays speech after it was started once from a tap */
+function unlockVoice() {
+  if (voiceUnlocked) return;
+  voiceUnlocked = true;
+  try {
+    const u = new SpeechSynthesisUtterance(' ');
+    u.volume = 0;
+    window.speechSynthesis?.speak(u);
+  } catch {
+    /* ignore */
+  }
+}
+
+const PRAISE = ['Sauber, weiter so', 'Stark, genau so', 'Gute Technik'];
+
 function CircleButton({ icon, onPress, label, testID, active }: { icon: keyof typeof Ionicons.glyphMap; onPress: () => void; label: string; testID?: string; active?: boolean }) {
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} testID={testID} style={({ pressed }) => [{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.7 : 1 }, glass, active ? { backgroundColor: colors.accentSoft } : null]}>
       <Ionicons name={icon} size={20} color={active ? colors.accent : colors.text} />
+    </Pressable>
+  );
+}
+
+function StepButton({ icon, onPress, label, testID }: { icon: 'add' | 'remove'; onPress: () => void; label: string; testID: string }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} testID={testID} hitSlop={8} style={({ pressed }) => ({ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: pressed ? 'rgba(255,255,255,0.18)' : 'rgba(255,255,255,0.08)' })}>
+      <Ionicons name={icon} size={20} color={colors.text} />
     </Pressable>
   );
 }
@@ -105,7 +138,10 @@ export function LiveView({ initialItem, workout }: { initialItem: string; workou
   const [reps, setReps] = useState<RepResult[]>([]);
   const [recordingSince, setRecordingSince] = useState<number | null>(null);
   const [now, setNow] = useState(Date.now());
-  const [sheet, setSheet] = useState<null | 'exercise' | 'summary'>(null);
+  const [sheet, setSheet] = useState<null | 'exercise' | 'summary' | 'replace'>(null);
+  /** manual correction of the counter (+ missed rep, - false rep) */
+  const [adj, setAdj] = useState(0);
+  const [countdown, setCountdown] = useState<number | null>(null);
   const [summary, setSummary] = useState<SetSummary | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [objUi, setObjUi] = useState<'off' | 'on' | 'lost'>('off');
@@ -129,8 +165,15 @@ export function LiveView({ initialItem, workout }: { initialItem: string; workou
   const voiceRef = useRef(settings.voice);
   /** CSS px at the bottom covered by the controls */
   const reservedRef = useRef(0);
-  const lastCueSpoken = useRef(0);
-  const rec = useRef<{ recorder: MediaRecorder; canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; chunks: Blob[]; start: number; repsAtStart: number; mime: string } | null>(null);
+  const adjRef = useRef(0);
+  adjRef.current = adj;
+  const itemRef = useRef(item);
+  itemRef.current = item;
+  /** voice coach state */
+  const coach = useRef({ lastCue: 0, lastVis: 0, hiddenSince: null as number | null, partialSaid: false, streak: 0 });
+  const lastTap = useRef(0);
+  const countdownTimer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const rec = useRef<{ recorder: MediaRecorder; canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; chunks: Blob[]; start: number; end: number; t0: number; repsAtStart: number; adjAtStart: number; mime: string } | null>(null);
   voiceRef.current = settings.voice;
   const exerciseRef = useRef(exerciseId);
   exerciseRef.current = exerciseId;
@@ -152,6 +195,8 @@ export function LiveView({ initialItem, workout }: { initialItem: string; workou
     poseFbRef.current = null;
     setFb(null);
     setReps([]);
+    setAdj(0);
+    coach.current = { ...coach.current, partialSaid: false, streak: 0 };
   }, [item]);
 
   // camera
@@ -212,13 +257,46 @@ export function LiveView({ initialItem, workout }: { initialItem: string; workou
   const onRep = useCallback((r: RepResult) => {
     setReps((list) => [...list, r]);
     navigator.vibrate?.(r.status === 'bad' ? [40, 60, 40] : 30);
+    const c = coach.current;
+    c.streak = r.status === 'good' ? c.streak + 1 : 0;
     if (!voiceRef.current) return;
-    speak(String(r.index));
-    if (r.status === 'bad' && Date.now() - lastCueSpoken.current > 4000) {
-      lastCueSpoken.current = Date.now();
-      setTimeout(() => speak(r.cue), 600);
+    // the count first and right away, tips after it
+    speak(String(Math.max(0, r.index + adjRef.current)), true);
+    const now = Date.now();
+    if (r.status !== 'good' && now - c.lastCue > 5000) {
+      c.lastCue = now;
+      setTimeout(() => speak(r.cue), 650);
+    } else if (r.status === 'good' && c.streak > 0 && c.streak % 5 === 0 && now - c.lastCue > 5000) {
+      c.lastCue = now;
+      setTimeout(() => speak(PRAISE[(c.streak / 5 - 1) % PRAISE.length]), 650);
     }
   }, []);
+
+  /** coaching between reps: body out of the frame, partly hidden, red form during the rep */
+  const coachFrame = (f: FormFeedback | null) => {
+    if (!voiceRef.current || !f || objRef.current?.counting) return;
+    const c = coach.current;
+    const now = Date.now();
+    if (!f.visible) {
+      c.hiddenSince ??= now;
+      if (now - c.hiddenSince > 3000 && now - c.lastVis > 15000 && (rec.current || f.ready)) {
+        c.lastVis = now;
+        speak('Ganzen Körper ins Bild bringen');
+      }
+      return;
+    }
+    c.hiddenSince = null;
+    if (f.partial && !c.partialSaid) {
+      c.partialSaid = true;
+      speak('Teilweise verdeckt, ich zähle trotzdem weiter');
+    }
+    if (f.status === 'bad' && f.cue && f.phase !== 'rest' && now - c.lastCue > 6000) {
+      c.lastCue = now;
+      speak(f.cue);
+    }
+  };
+  const coachRef = useRef(coachFrame);
+  coachRef.current = coachFrame;
 
   // render + analysis loop
   useEffect(() => {
@@ -314,6 +392,7 @@ export function LiveView({ initialItem, workout }: { initialItem: string; workou
         if (counted || t - lastUi > 80) {
           lastUi = t;
           setFb(fbRef.current);
+          coachRef.current(fbRef.current);
         }
       }
 
@@ -330,7 +409,7 @@ export function LiveView({ initialItem, workout }: { initialItem: string; workou
       const r = rec.current;
       if (r) {
         drawScene(r.ctx, video, { dx: 0, dy: 0, dw: r.canvas.width, dh: r.canvas.height }, mirror, poseRef.current?.image ?? null, f?.status ?? 'none', trails, r.canvas.width / 720, marker);
-        drawHud(r.ctx, labelRef.current, holdRef.current ? Math.floor((f?.holdMs ?? 0) / 1000) : (f?.reps ?? 0) - r.repsAtStart, f?.status ?? 'none', f?.cue ?? null);
+        drawHud(r.ctx, labelRef.current, holdRef.current ? Math.floor((f?.holdMs ?? 0) / 1000) : Math.max(0, (f?.reps ?? 0) + adjRef.current - r.repsAtStart - r.adjAtStart), f?.status ?? 'none', f?.cue ?? null);
         if (Date.now() - r.start > MAX_RECORD_MS) stopRecording();
       }
     };
@@ -346,7 +425,88 @@ export function LiveView({ initialItem, workout }: { initialItem: string; workou
     return () => clearInterval(i);
   }, [recordingSince]);
 
-  useEffect(() => () => rec.current?.recorder.state === 'recording' ? rec.current.recorder.stop() : undefined, []);
+  useEffect(
+    () => () => {
+      if (countdownTimer.current) clearInterval(countdownTimer.current);
+      if (rec.current?.recorder.state === 'recording') rec.current.recorder.stop();
+    },
+    [],
+  );
+
+  /** counter back to zero for a new set (the learned sensitivity stays) */
+  function resetCounter() {
+    analyzerRef.current.reset();
+    const o = objRef.current;
+    if (o) {
+      o.analyzer = createObjectAnalyzer();
+      o.fb = null;
+    }
+    fbRef.current = null;
+    poseFbRef.current = null;
+    setFb(null);
+    setReps([]);
+    setAdj(0);
+    adjRef.current = 0;
+    coach.current = { ...coach.current, partialSaid: false, streak: 0, hiddenSince: null };
+  }
+
+  /** record button: tap guard, replace question when this exercise is full, countdown */
+  async function onRecordPress() {
+    const t = Date.now();
+    if (t - lastTap.current < TAP_GUARD_MS) return;
+    lastTap.current = t;
+    unlockVoice();
+    if (rec.current) return stopRecording();
+    if (countdown !== null) return cancelCountdown();
+    if (!recordingsSupported) return setToast('Aufnahme wird von diesem Browser nicht unterstützt.');
+    const n = await countRecordings(itemRef.current).catch(() => 0);
+    if (n >= settings.maxRecordings) return setSheet('replace');
+    beginCountdown();
+  }
+
+  function beginCountdown() {
+    const delay = settings.startDelay;
+    if (!delay) return startSet();
+    let left = delay;
+    setCountdown(left);
+    if (voiceRef.current) speak(`Aufnahme in ${left} Sekunden`, true);
+    countdownTimer.current = setInterval(() => {
+      left -= 1;
+      if (left <= 0) {
+        if (countdownTimer.current) clearInterval(countdownTimer.current);
+        countdownTimer.current = null;
+        setCountdown(null);
+        startSet();
+        return;
+      }
+      setCountdown(left);
+      navigator.vibrate?.(10);
+      if (voiceRef.current && (left <= 3 || left === 5 || left === 10)) speak(String(left), true);
+    }, 1000);
+  }
+
+  function cancelCountdown() {
+    if (countdownTimer.current) clearInterval(countdownTimer.current);
+    countdownTimer.current = null;
+    setCountdown(null);
+  }
+
+  /** the set starts with the recording: reps before it (walking to the bar) do not count */
+  function startSet() {
+    resetCounter();
+    if (voiceRef.current) speak('Los', true);
+    startRecording();
+  }
+
+  /** user correction: +1 missed rep, -1 counted wrongly; also teaches the analyzer */
+  const adjust = (d: 1 | -1) => {
+    if (d < 0 && counter <= 0) return;
+    adjRef.current += d;
+    setAdj(adjRef.current);
+    if (!objRef.current?.counting) analyzerRef.current.learn(d);
+    navigator.vibrate?.(12);
+    setToast(d > 0 ? 'Plus eins. Ab jetzt zähle ich auch kleinere Bewegungen.' : 'Minus eins. Ab jetzt zähle ich etwas strenger.');
+  };
 
   function startRecording() {
     const video = videoRef.current;
@@ -362,7 +522,7 @@ export function LiveView({ initialItem, workout }: { initialItem: string; workou
     const recorder = new MediaRecorder(capture.call(canvas, 30), { ...(mime ? { mimeType: mime } : {}), videoBitsPerSecond: 3_000_000 });
     const chunks: Blob[] = [];
     recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
-    const state = { recorder, canvas, ctx, chunks, start: Date.now(), repsAtStart: fbRef.current?.reps ?? 0, mime };
+    const state = { recorder, canvas, ctx, chunks, start: Date.now(), end: 0, t0: performance.now(), repsAtStart: fbRef.current?.reps ?? 0, adjAtStart: adjRef.current, mime };
     recorder.onstop = () => void finishRecording(state);
     rec.current = state;
     recorder.start(1000);
@@ -373,6 +533,7 @@ export function LiveView({ initialItem, workout }: { initialItem: string; workou
     const r = rec.current;
     if (!r) return;
     rec.current = null;
+    r.end = Date.now();
     setRecordingSince(null);
     if (r.recorder.state !== 'inactive') r.recorder.stop();
   }
@@ -381,7 +542,16 @@ export function LiveView({ initialItem, workout }: { initialItem: string; workou
   const currentSummary = (): SetSummary => (objRef.current?.counting ? objectSummary(objRef.current.analyzer) : analyzerRef.current.summary());
 
   async function finishRecording(r: NonNullable<typeof rec.current>) {
+    const durationMs = (r.end || Date.now()) - r.start;
+    if (durationMs < MIN_RECORD_MS) return setToast('Zu kurz, nicht gespeichert. Die alten Aufnahmen bleiben.');
     const all = currentSummary().results.slice(r.repsAtStart);
+    // the part with the reps; before and after (walking to and from the bar) is skipped in playback
+    const first = all[0];
+    const last = all[all.length - 1];
+    let trimStartMs = first ? Math.max(0, Math.round(first.t - first.outMs - first.backMs - r.t0 - TRIM_PAD_MS)) : undefined;
+    let trimEndMs = last ? Math.min(durationMs, Math.round(last.t - r.t0 + TRIM_PAD_MS)) : undefined;
+    if (trimStartMs !== undefined && trimStartMs < 1000) trimStartMs = undefined;
+    if (trimEndMs !== undefined && durationMs - trimEndMs < 1000) trimEndMs = undefined;
     const thumb = document.createElement('canvas');
     const tw = 240;
     thumb.width = tw;
@@ -395,11 +565,14 @@ export function LiveView({ initialItem, workout }: { initialItem: string; workou
           createdAt: new Date().toISOString(),
           exercise: analyzerRef.current.exercise.id,
           label: labelRef.current,
-          reps: all.length,
+          item: itemRef.current,
+          reps: Math.max(0, all.length + adjRef.current - r.adjAtStart),
           good: all.filter((x) => x.status === 'good').length,
           ok: all.filter((x) => x.status === 'ok').length,
           bad: all.filter((x) => x.status === 'bad').length,
-          durationMs: Date.now() - r.start,
+          durationMs,
+          trimStartMs,
+          trimEndMs,
           mimeType: blob.type,
           size: blob.size,
           thumb: thumb.toDataURL('image/jpeg', 0.7),
@@ -407,7 +580,7 @@ export function LiveView({ initialItem, workout }: { initialItem: string; workou
         blob,
         settings.maxRecordings,
       );
-      setToast(`Aufnahme gespeichert (nur auf diesem Gerät, max. ${settings.maxRecordings})`);
+      setToast(`Aufnahme gespeichert, nur auf diesem Gerät (max. ${settings.maxRecordings} pro Übung)`);
     } catch {
       setToast('Aufnahme konnte nicht gespeichert werden (Speicher voll?).');
     }
@@ -420,22 +593,17 @@ export function LiveView({ initialItem, workout }: { initialItem: string; workou
   }, [toast]);
 
   const finishSet = () => {
+    cancelCountdown();
     if (rec.current) stopRecording();
-    setSummary(currentSummary());
+    const s = currentSummary();
+    const sum = hold ? s : { ...s, reps: Math.max(0, s.reps + adjRef.current) };
+    setSummary(sum);
     setSheet('summary');
+    if (voiceRef.current) speak(hold ? `${Math.floor(sum.holdMs / 1000)} Sekunden gehalten` : `${sum.reps} Wiederholungen, davon ${sum.good} sauber`, true);
   };
 
   const newSet = () => {
-    analyzerRef.current.reset();
-    const o = objRef.current;
-    if (o) {
-      o.analyzer = createObjectAnalyzer();
-      o.fb = null;
-    }
-    fbRef.current = null;
-    poseFbRef.current = null;
-    setFb(null);
-    setReps([]);
+    resetCounter();
     setSheet(null);
   };
 
@@ -480,7 +648,7 @@ export function LiveView({ initialItem, workout }: { initialItem: string; workou
   const recSecs = recordingSince ? Math.floor((now - recordingSince) / 1000) : 0;
   const freeHint = cam === 'ready' && exerciseId === 'free' && objUi === 'off';
   const showSetup = ready && !freeHint && (!fb || !fb.visible || !fb.ready);
-  const counter = hold ? Math.floor((fb?.holdMs ?? 0) / 1000) : (fb?.reps ?? 0);
+  const counter = hold ? Math.floor((fb?.holdMs ?? 0) / 1000) : Math.max(0, (fb?.reps ?? 0) + adj);
 
   return (
     <View style={{ flex: 1, backgroundColor: '#000', overflow: 'hidden' }} testID="live-screen">
@@ -499,7 +667,16 @@ export function LiveView({ initialItem, workout }: { initialItem: string; workou
             </Text>
             <Ionicons name="chevron-down" size={14} color={colors.textSecondary} />
           </Pressable>
-          <CircleButton icon={settings.voice ? 'volume-high' : 'volume-mute'} active={settings.voice} label="Sprachansage" testID="live-voice" onPress={() => saveFormSettings({ voice: !settings.voice })} />
+          <CircleButton
+            icon={settings.voice ? 'headset' : 'volume-mute'}
+            active={settings.voice}
+            label="Sprachcoach"
+            testID="live-voice"
+            onPress={() => {
+              unlockVoice();
+              saveFormSettings({ voice: !settings.voice });
+            }}
+          />
           <CircleButton
             icon="camera-reverse"
             label="Kamera wechseln"
@@ -600,6 +777,17 @@ export function LiveView({ initialItem, workout }: { initialItem: string; workou
         </View>
       )}
 
+      {countdown !== null && (
+        <Pressable onPress={cancelCountdown} accessibilityRole="button" accessibilityLabel="Countdown abbrechen" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: insets.bottom + 220, alignItems: 'center', justifyContent: 'center' }}>
+          <View style={[{ width: 168, height: 168, borderRadius: 84, alignItems: 'center', justifyContent: 'center' }, glass]} testID="live-countdown">
+            <Text style={{ fontFamily: fonts.heavy, fontSize: 96, lineHeight: 100, color: colors.text, fontVariant: ['tabular-nums'] }}>{countdown}</Text>
+          </View>
+          <Text variant="smallMedium" style={{ marginTop: spacing.md, textShadowColor: 'rgba(0,0,0,0.85)', textShadowRadius: 10 }}>
+            Aufnahme startet. Tippen zum Abbrechen.
+          </Text>
+        </Pressable>
+      )}
+
       {toast && (
         <View style={{ position: 'absolute', left: spacing.lg, right: spacing.lg, bottom: insets.bottom + 236, alignItems: 'center' }} pointerEvents="none">
           <View style={[{ borderRadius: radius.pill, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm }, glass]} testID="live-toast">
@@ -622,28 +810,32 @@ export function LiveView({ initialItem, workout }: { initialItem: string; workou
           <View style={{ flex: 1, alignItems: 'flex-start' }}>
             <CircleButton icon="refresh" label="Zähler zurücksetzen" testID="live-reset" onPress={newSet} />
           </View>
-          <View style={{ alignItems: 'center' }}>
-            <Text testID="live-reps" style={{ fontFamily: fonts.heavy, fontSize: 76, lineHeight: 78, color: colors.text, fontVariant: ['tabular-nums'] }}>
-              {counter}
-            </Text>
-            <Text variant="caption" tone="secondary">
-              {hold ? 'Sekunden gehalten' : 'Wiederholungen'}
-            </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+            {!hold && <StepButton icon="remove" label="Eine Wiederholung abziehen" testID="live-minus" onPress={() => adjust(-1)} />}
+            <View style={{ alignItems: 'center', minWidth: 76 }}>
+              <Text testID="live-reps" style={{ fontFamily: fonts.heavy, fontSize: 76, lineHeight: 78, color: colors.text, fontVariant: ['tabular-nums'] }}>
+                {counter}
+              </Text>
+              <Text variant="caption" tone="secondary">
+                {hold ? 'Sekunden gehalten' : 'Wiederholungen'}
+              </Text>
+            </View>
+            {!hold && <StepButton icon="add" label="Eine Wiederholung dazu" testID="live-plus" onPress={() => adjust(1)} />}
           </View>
           <View style={{ flex: 1, alignItems: 'flex-end' }}>
             <Pressable
-              onPress={() => (recordingSince ? stopRecording() : startRecording())}
+              onPress={() => void onRecordPress()}
               disabled={!ready}
               testID="live-record"
               accessibilityRole="button"
-              accessibilityLabel={recordingSince ? 'Aufnahme stoppen' : 'Aufnahme starten'}
+              accessibilityLabel={recordingSince ? 'Aufnahme stoppen' : countdown !== null ? 'Countdown abbrechen' : 'Aufnahme starten'}
               style={{ alignItems: 'center', gap: 4, opacity: ready ? 1 : 0.4 }}
             >
               <View style={{ width: 52, height: 52, borderRadius: 26, borderWidth: 3, borderColor: colors.text, alignItems: 'center', justifyContent: 'center' }}>
-                <View style={{ width: recordingSince ? 20 : 38, height: recordingSince ? 20 : 38, borderRadius: recordingSince ? 5 : 19, backgroundColor: colors.danger }} />
+                <View style={{ width: recordingSince ? 20 : 38, height: recordingSince ? 20 : 38, borderRadius: recordingSince ? 5 : 19, backgroundColor: colors.danger, opacity: countdown !== null ? 0.45 : 1 }} />
               </View>
               <Text variant="caption" tone={recordingSince ? 'danger' : 'secondary'} testID="live-record-time">
-                {recordingSince ? `${Math.floor(recSecs / 60)}:${String(recSecs % 60).padStart(2, '0')}` : 'Aufnahme'}
+                {recordingSince ? `${Math.floor(recSecs / 60)}:${String(recSecs % 60).padStart(2, '0')}` : countdown !== null ? 'Abbrechen' : settings.startDelay ? `Aufnahme ${settings.startDelay} s` : 'Aufnahme'}
               </Text>
             </Pressable>
           </View>
@@ -671,6 +863,23 @@ export function LiveView({ initialItem, workout }: { initialItem: string; workou
                   />
                 </ScrollView>
               </>
+            ) : sheet === 'replace' ? (
+              <View testID="replace-sheet" style={{ gap: spacing.md }}>
+                <Text variant="h2">Älteste Aufnahme ersetzen?</Text>
+                <Text tone="secondary">
+                  Für {label} sind schon {settings.maxRecordings} Aufnahmen gespeichert. Die älteste wird erst gelöscht, wenn die neue fertig ist. Einzelne Videos löschst du im Kamera-Tab.
+                </Text>
+                <Button
+                  title="Aufnehmen und ersetzen"
+                  icon="videocam"
+                  onPress={() => {
+                    setSheet(null);
+                    beginCountdown();
+                  }}
+                  testID="replace-confirm"
+                />
+                <Button title="Abbrechen" variant="ghost" onPress={() => setSheet(null)} testID="replace-cancel" />
+              </View>
             ) : summary ? (
               <View testID="summary-sheet" style={{ gap: spacing.md }}>
                 <Text variant="h2">{label}</Text>
