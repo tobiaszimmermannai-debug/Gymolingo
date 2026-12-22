@@ -29,6 +29,7 @@ import { colors, fonts, radius, spacing } from '@/ui/theme';
 import { createPlanFromTemplate, ensureSettingsRows, logWeight, saveProfile, saveReminderSettings } from '@/data/actions';
 import { isBackendConfigured } from '@/lib/supabase';
 import { requestNotificationPermission } from '@/lib/notifications';
+import { canInstall } from '@/lib/pwa';
 
 type Step = 'welcome' | 'basics' | 'experience' | 'goal' | 'training' | 'activity' | 'diet' | 'targets' | 'plan' | 'reminders';
 const STEPS: Step[] = ['welcome', 'basics', 'experience', 'goal', 'training', 'activity', 'diet', 'targets', 'plan', 'reminders'];
@@ -160,8 +161,8 @@ export default function Onboarding() {
   if (step === 'welcome') {
     return (
       <View style={{ flex: 1, backgroundColor: colors.bg }}>
-        <Screen scroll={false} contentStyle={{ justifyContent: 'space-between', paddingVertical: spacing.huge }}>
-          <View style={{ gap: spacing.lg, marginTop: spacing.huge }}>
+        <Screen contentStyle={{ flexGrow: 1, justifyContent: 'space-between', gap: spacing.xxl, paddingTop: spacing.huge, paddingBottom: spacing.xxl }}>
+          <View style={{ gap: spacing.lg }}>
             <View style={{ width: 72, height: 72, borderRadius: radius.xl, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }} accessibilityLabel="Gymbuddy Logo">
               <Text style={{ fontFamily: fonts.heavy, fontSize: 27, lineHeight: 25, color: colors.onAccent, textAlign: 'center', paddingTop: 3 }}>{'GYM\nBDDY'}</Text>
             </View>
@@ -183,6 +184,7 @@ export default function Onboarding() {
           <View style={{ gap: spacing.md }}>
             <Button testID="onboarding-start" title="Los geht's" size="lg" onPress={() => setStep('basics')} />
             {isBackendConfigured && <Button testID="onboarding-login" title="Ich habe bereits ein Konto" variant="ghost" onPress={() => router.push('/auth?mode=signin')} />}
+            {canInstall() && <Button testID="onboarding-install" title="Als App aufs Handy" icon="phone-portrait-outline" variant="ghost" onPress={() => router.push('/install')} />}
             <Text variant="small" tone="muted" align="center">
               Deine Daten bleiben zuerst nur auf diesem Gerät. Ein Konto für Sync & Community kannst du jederzeit anlegen.
             </Text>

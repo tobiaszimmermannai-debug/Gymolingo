@@ -17,6 +17,7 @@ import { SyncBadge } from '@/features/SyncBadge';
 import { DailyBriefing } from '@/features/DailyBriefing';
 import { useMyStatus } from '@/features/status';
 import { InviteCard } from '@/features/InviteCard';
+import { InstallCard } from '@/features/InstallCard';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 const STREAK_ICONS: Record<StreakKind, IconName> = { training: 'barbell-outline', nutrition: 'restaurant-outline', protein: 'egg-outline', steps: 'footsteps-outline', checkin: 'moon-outline', weight: 'scale-outline' };
@@ -68,6 +69,7 @@ export default function Home() {
       </Pressable>
 
       <InviteCard />
+      <InstallCard />
 
       {/* Streaks */}
       <Pressable onPress={() => router.push('/achievements')} accessibilityRole="button" accessibilityLabel="Streaks und Erfolge">

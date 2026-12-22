@@ -14,6 +14,7 @@ import { ToggleRow } from '@/ui/Toggle';
 import { setPrefs } from '@/data/store';
 import { getHealthProvider, syncHealthSteps } from '@/lib/health';
 import { AI_ENABLED } from '@/lib/config';
+import { canInstall } from '@/lib/pwa';
 
 const ITEMS: { route: string; icon: keyof typeof Ionicons.glyphMap; title: string; sub: string; testID: string }[] = [
   { route: '/settings/profile', icon: 'person-outline', title: 'Profil & Ziele', sub: 'Körperdaten, Ziel, Kalorien & Makros, Trainingsplan', testID: 'settings-profile' },
@@ -24,6 +25,9 @@ const ITEMS: { route: string; icon: keyof typeof Ionicons.glyphMap; title: strin
   { route: '/achievements', icon: 'trophy-outline', title: 'Erfolge & Streak-Schutz', sub: 'Level, Abzeichen, Urlaub/Krankheit pausieren', testID: 'settings-achievements' },
   { route: '/body/measurements', icon: 'body-outline', title: 'Körpermaße & Fotos', sub: 'Umfänge und private Fortschrittsbilder', testID: 'settings-body' },
 ];
+
+/** only in a phone browser, not in the installed app */
+const INSTALL: (typeof ITEMS)[number] = { route: '/install', icon: 'phone-portrait-outline', title: 'Als App aufs Handy', sub: 'Icon auf den Home-Bildschirm legen', testID: 'settings-install' };
 
 export default function Settings() {
   const email = useAuth((s) => s.email);
@@ -36,7 +40,7 @@ export default function Settings() {
         </Text>
       </Card>
       <Card padding={spacing.xs}>
-        {ITEMS.map((it, i) => (
+        {[...ITEMS, ...(canInstall() ? [INSTALL] : [])].map((it, i) => (
           <Pressable key={it.route} testID={it.testID} onPress={() => router.push(it.route as never)} accessibilityRole="button" accessibilityLabel={it.title} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, borderTopWidth: i ? 1 : 0, borderTopColor: colors.border, opacity: pressed ? 0.7 : 1 })}>
             <Ionicons name={it.icon} size={22} color={colors.accent} />
             <View style={{ flex: 1 }}>

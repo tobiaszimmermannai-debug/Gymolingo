@@ -6,8 +6,10 @@ import { Screen } from '@/ui/Screen';
 import { Text } from '@/ui/Text';
 import { Card } from '@/ui/Card';
 import { Button } from '@/ui/Button';
+import { List, ListRow } from '@/ui/List';
 import { colors, spacing } from '@/ui/theme';
 import { setPrefs, useDB } from '@/data/store';
+import { canInstall } from '@/lib/pwa';
 import { acceptPendingInvite, cleanInviteCode, inviteInfo, type InviteInfo } from '@/features/invite';
 
 /** Landing page of an invite link: remembers the code and shows who invites. */
@@ -93,6 +95,11 @@ export default function InviteLanding() {
           </Text>
         )}
       </Card>
+      {canInstall() && (
+        <List>
+          <ListRow icon="phone-portrait-outline" title="Als App aufs Handy" subtitle="Bildanleitung für das Icon" onPress={() => router.push('/install')} testID="invite-install" />
+        </List>
+      )}
     </Screen>
   );
 }

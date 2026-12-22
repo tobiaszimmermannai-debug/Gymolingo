@@ -5,6 +5,7 @@ import { Screen, Row } from '@/ui/Screen';
 import { Text } from '@/ui/Text';
 import { Card } from '@/ui/Card';
 import { Button } from '@/ui/Button';
+import { List, ListRow } from '@/ui/List';
 import { QrCode } from '@/ui/QrCode';
 import { colors, spacing } from '@/ui/theme';
 import { useDB } from '@/data/store';
@@ -90,6 +91,10 @@ export default function InviteFriends() {
           }}
         />
       </View>
+
+      <List>
+        <ListRow icon="phone-portrait-outline" title="So kommt das Icon aufs Handy" subtitle="Bildanleitung für iPhone und Android" onPress={() => router.push('/install')} testID="invite-guide" />
+      </List>
 
       {!account && isBackendConfigured && (
         <Button title="Konto erstellen für persönlichen Link" variant="ghost" onPress={() => router.push('/auth?mode=signup')} testID="invite-signup" />

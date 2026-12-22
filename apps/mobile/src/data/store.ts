@@ -62,6 +62,8 @@ export interface DBState {
     pendingInvite?: string | null;
     /** who we just became friends with via an invite (success card on Home) */
     inviteJoined?: { name: string; emoji: string } | null;
+    /** home screen icon hint on Home dismissed or app installed (this browser) */
+    installHidden?: boolean;
     /** own fun status ("🥤 Monster Zero White intus"); pending = not yet on the server */
     status?: { emoji: string; text: string; until: string | null; pending?: boolean } | null;
     /** camera form check: stored recordings (local only), voice, model accuracy, last choices */
