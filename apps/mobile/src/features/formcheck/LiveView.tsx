@@ -7,7 +7,7 @@ export function LiveView(_props: { initialItem: string; workout?: { sessionId: s
   return (
     <Screen title="Form-Check" back>
       <Card>
-        <Text tone="secondary">Der Form-Check mit Kamera läuft in der Web-App. Öffne Gymbody im Browser oder über das Symbol auf dem Home-Bildschirm.</Text>
+        <Text tone="secondary">Der Form-Check mit Kamera läuft in der Web-App. Öffne Gymbuddy im Browser oder über das Symbol auf dem Home-Bildschirm.</Text>
       </Card>
     </Screen>
   );

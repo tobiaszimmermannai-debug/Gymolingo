@@ -41,7 +41,7 @@ export function RecordingPlayer({ id }: { id: string }) {
   }, [id]);
 
   const ext = meta?.mimeType.includes('mp4') ? 'mp4' : 'webm';
-  const fileName = meta ? `gymbody-${meta.exercise}-${meta.createdAt.slice(0, 10)}.${ext}` : 'aufnahme';
+  const fileName = meta ? `gymbuddy-${meta.exercise}-${meta.createdAt.slice(0, 10)}.${ext}` : 'aufnahme';
 
   const trimmed = !!meta && (meta.trimStartMs !== undefined || meta.trimEndMs !== undefined);
   const onlyReps = trimmed && part === 'reps';

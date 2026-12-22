@@ -1,4 +1,4 @@
-# Gymbody (Repo: Gymolingo) – Development Status
+# Gymbuddy (Repo: Gymolingo) – Development Status
 
 > Persistente Aufgabenliste des autonomen Entwicklungs-Loops.
 > **Beim nächsten Durchlauf zuerst diese Datei und den Code lesen, dann bei „Nächste konkrete Aufgabe" weitermachen.**
@@ -149,7 +149,7 @@ Letzte Aktualisierung: 2026-09-30
 - „Zuletzt online“: `profiles.last_seen_at`, `touch_last_seen()`, `friends_activity()` (nur Freunde, abschaltbar via `share_online_status`), Anzeige im **Tagesbriefing** auf Home.
 - Edge Functions prüfen den Nutzer selbst (`verify_jwt = false`, `auth.getUser`) – kompatibel mit neuen Supabase-Signaturschlüsseln; `apikey` wird aus der Anfrage übernommen.
 - Logo (21.12., Nutzerwunsch „moderner, im WRSTBHVR-Schriftstil“): Wortmarke GYMLNG (Gymolingo ohne Vokale), gestapelt GYM/LNG in Barlow Condensed Black (OFL), weiß auf flachem Blau #2E6FF2. Eigene Gestaltung, nur der Stil (fette schmale Versalien ohne Vokale) ist angelehnt. Icons erzeugt `node scripts/gen-icons.mjs`.
-- Umbenennung in **Gymbody** (22.12., Nutzerwunsch): Logo GYM/BDY (gleicher Stil), Anzeigename in App, Manifest, Texten, Einladung, Coach-Prompt. Unverändert (sonst Datenverlust/URL-Bruch): Repo, Pages-Pfad `/Gymolingo/`, Paketname `@gymolingo/core`, IndexedDB `gymolingo-formcheck`, Store-Präfix, Bundle-IDs/Scheme. Icon-Dateien heißen jetzt `icons/gymbody-*.png` und der Service-Worker-Cache `gymbody-v2`: vorher lagen die alten Icons im Cache `gymolingo-v1` fest (cache-first), deshalb kam das neue Logo nicht aufs Handy.
+- Umbenennung in **Gymbuddy** (22.12., Nutzerwunsch; kurz als „Gymbody“ live, war ein Missverständnis): Logo GYM/BDDY (gleicher Stil), Anzeigename in App, Manifest, Texten, Einladung, Coach-Prompt. Unverändert (sonst Datenverlust/URL-Bruch): Repo, Pages-Pfad `/Gymolingo/`, Paketname `@gymolingo/core`, IndexedDB `gymolingo-formcheck`, Store-Präfix, Bundle-IDs/Scheme. Icon-Dateien heißen jetzt `icons/gymbuddy-*.png` und der Service-Worker-Cache `gymbuddy-v3`: vorher lagen die alten Icons im Cache `gymolingo-v1` fest (cache-first), deshalb kam das neue Logo nicht aufs Handy.
 - KFA: primär aus Fotos (startet automatisch nach neuem Foto, Einwilligung einmalig), Navy-Formel als Alternative ohne KI.
 - Hosting der PWA auf GitHub Pages (Repo öffentlich) mit `EXPO_BASE_URL=/Gymolingo`; `scripts/pwa-base.mjs` passt index.html/Manifest an und legt 404.html als SPA-Fallback an.
 - Trends/PRs/Plateaus mit reinem Epley-e1RM; RIR-bereinigter e1RM nur für die Größe von Gewichtssprüngen. Kraftveränderung = Median der Sitzungsbestwerte.
@@ -161,7 +161,7 @@ Letzte Aktualisierung: 2026-09-30
 
 ## Letzter erfolgreich getesteter Stand
 - Stand „Kamera-Form-Check": core 169/169, DB 83/83, Edge 38/38, E2E lokal 22/22, E2E Backend 6/6, Typecheck grün.
-- Stand „Gymbody + Kamera-Feedback“: core 189/189, E2E lokal 24/24 (3 visuelle übersprungen), Typecheck grün, Edge-Bundle neu erzeugt.
+- Stand „Gymbuddy + Kamera-Feedback“: core 189/189, E2E lokal 24/24 (3 visuelle übersprungen), Typecheck grün, Edge-Bundle neu erzeugt.
 - Stand „Form-Check alle Übungen + freier Modus": core 185/185, E2E lokal 24/24, Typecheck grün, Edge-Bundle neu erzeugt und lädt (Edge/DB/Backend-E2E nicht erneut gelaufen: lokaler Supabase-Stack aus, Änderungen betreffen nur App und neue core-Exporte).
 
 ## Nächste konkrete Aufgabe

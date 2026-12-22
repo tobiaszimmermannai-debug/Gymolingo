@@ -162,10 +162,10 @@ export default function Onboarding() {
       <View style={{ flex: 1, backgroundColor: colors.bg }}>
         <Screen scroll={false} contentStyle={{ justifyContent: 'space-between', paddingVertical: spacing.huge }}>
           <View style={{ gap: spacing.lg, marginTop: spacing.huge }}>
-            <View style={{ width: 72, height: 72, borderRadius: radius.xl, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }} accessibilityLabel="Gymbody Logo">
-              <Text style={{ fontFamily: fonts.heavy, fontSize: 27, lineHeight: 25, color: colors.onAccent, textAlign: 'center', paddingTop: 3 }}>{'GYM\nBDY'}</Text>
+            <View style={{ width: 72, height: 72, borderRadius: radius.xl, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }} accessibilityLabel="Gymbuddy Logo">
+              <Text style={{ fontFamily: fonts.heavy, fontSize: 27, lineHeight: 25, color: colors.onAccent, textAlign: 'center', paddingTop: 3 }}>{'GYM\nBDDY'}</Text>
             </View>
-            <Text variant="display">Gymbody</Text>
+            <Text variant="display">Gymbuddy</Text>
             <Text variant="h3" tone="secondary" style={{ fontFamily: 'Barlow_500Medium' }}>
               Training, Ernährung und Fortschritt an einem Ort.
             </Text>

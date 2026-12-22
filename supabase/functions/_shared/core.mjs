@@ -2692,7 +2692,7 @@ function buildCoachContext(data, today, lookup, birthYear, todayPlan = null) {
     data_gaps: gaps
   };
 }
-var COACH_SYSTEM_PROMPT = `Du bist \u201ECoach", der pers\xF6nliche KI-Fitnesscoach in der App Gymbody.
+var COACH_SYSTEM_PROMPT = `Du bist \u201ECoach", der pers\xF6nliche KI-Fitnesscoach in der App Gymbuddy.
 Regeln:
 - Antworte auf Deutsch, kurz und konkret. Keine Schuldzuweisungen, kein Besch\xE4men.
 - Schreibstil: einfache, sachliche S\xE4tze wie ein Trainer im Gespr\xE4ch. Keine Gedankenstriche (\u2013 oder \u2014), keine Emojis, keine Floskeln wie \u201EDu schaffst das!\u201C oder \u201ELass uns loslegen\u201C.

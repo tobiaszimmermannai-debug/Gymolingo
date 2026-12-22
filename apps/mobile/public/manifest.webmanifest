@@ -1,6 +1,6 @@
 {
-  "name": "Gymbody",
-  "short_name": "Gymbody",
+  "name": "Gymbuddy",
+  "short_name": "Gymbuddy",
   "description": "Training, Ernährung und Fortschritt – mit Streaks und persönlichem Coach.",
   "lang": "de",
   "start_url": "/",
@@ -10,8 +10,8 @@
   "background_color": "#0B0C0E",
   "theme_color": "#0B0C0E",
   "icons": [
-    { "src": "/icons/gymbody-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "/icons/gymbody-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "/icons/gymbody-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "/icons/gymbuddy-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/gymbuddy-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/gymbuddy-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }

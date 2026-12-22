@@ -1,11 +1,11 @@
-/* Gymbody service worker: offline start for the web/PWA build.
+/* Gymbuddy service worker: offline start for the web/PWA build.
  * - navigations: network first, cached index.html as offline fallback
  * - hashed bundles/assets: cache first (file names change on every build)
  * - other origins (Supabase, Open Food Facts) are never cached */
-const CACHE = 'gymbody-v2';
+const CACHE = 'gymbuddy-v3';
 // "/" normally, "/Gymolingo/" when hosted in a sub-folder (GitHub Pages)
 const BASE = new URL(self.registration.scope).pathname;
-const SHELL = [BASE, `${BASE}manifest.webmanifest`, `${BASE}icons/gymbody-192.png`];
+const SHELL = [BASE, `${BASE}manifest.webmanifest`, `${BASE}icons/gymbuddy-192.png`];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
