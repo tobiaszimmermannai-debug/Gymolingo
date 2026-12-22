@@ -42,6 +42,22 @@ export const kv = {
     }
     await tx('readwrite', (s) => s.put(value, key));
   },
+  /** all or nothing: closing the tab while saving must not leave half of a change (a plan without its exercises) */
+  async setMany(entries: [string, string][]): Promise<void> {
+    if (!entries.length) return;
+    if (!hasIdb) {
+      entries.forEach(([k, v]) => localStorage.setItem(k, v));
+      return;
+    }
+    const db = await openDb();
+    await new Promise<void>((resolve, reject) => {
+      const t = db.transaction(STORE, 'readwrite');
+      const store = t.objectStore(STORE);
+      for (const [k, v] of entries) store.put(v, k);
+      t.oncomplete = () => resolve();
+      t.onerror = t.onabort = () => reject(t.error);
+    });
+  },
   async remove(key: string): Promise<void> {
     if (!hasIdb) {
       localStorage.removeItem(key);

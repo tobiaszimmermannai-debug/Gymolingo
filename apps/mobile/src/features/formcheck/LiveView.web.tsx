@@ -12,11 +12,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   createFormAnalyzer,
   createObjectAnalyzer,
+  estimateFatigue,
+  fatigueCue,
   FORM_EXERCISE_MAP,
   formIdFor,
   ObjectTracker,
   STATUS_LABEL_DE,
   toGray,
+  type FatigueEstimate,
   type FormAnalyzer,
   type FormExerciseId,
   type FormFeedback,
@@ -38,6 +41,7 @@ import { countRecordings, saveRecording, recordingsSupported } from './recording
 import { formIcon, saveFormSettings, STATUS_COLORS, useFormSettings } from './settings';
 import { ExercisePicker } from './ExercisePicker';
 import { choiceName } from './choices';
+import { logTechnique } from './technique';
 
 type CamState = 'starting' | 'ready' | 'denied' | 'unsupported' | 'error';
 const MAX_RECORD_MS = 3 * 60 * 1000;
@@ -49,6 +53,9 @@ const TAP_GUARD_MS = 1000;
 const TRIM_PAD_MS = 1500;
 /** width of the downscaled frames the object tracker works on */
 const TRACK_W = 192;
+/** a break this long between two reps starts a new set for the fatigue estimate */
+const NEW_SET_GAP_MS = 20000;
+const RIR_WORDS = ['keine mehr', 'noch etwa eine', 'noch etwa zwei', 'noch etwa drei'];
 
 interface TrackedObject {
   tracker: ObjectTracker;
@@ -59,7 +66,7 @@ interface TrackedObject {
   fb: ObjectFeedback | null;
 }
 
-const objRep = (r: ObjectRep): RepResult => ({ index: r.index, status: r.status, cue: r.cue, extreme: r.rom, outMs: r.durationMs / 2, backMs: r.durationMs / 2, t: r.t });
+const objRep = (r: ObjectRep): RepResult => ({ index: r.index, status: r.status, cue: r.cue, extreme: r.rom, outMs: r.durationMs / 2, backMs: r.durationMs / 2, t: r.t, speed: r.speed });
 
 function objectSummary(a: ObjectAnalyzer): SetSummary {
   const s = a.summary();
@@ -144,6 +151,8 @@ export function LiveView({ initialItem, workout }: { initialItem: string; workou
   const [countdown, setCountdown] = useState<number | null>(null);
   const [summary, setSummary] = useState<SetSummary | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  /** guess of the reps left, from the speed of the lifting phase */
+  const [fatigue, setFatigue] = useState<FatigueEstimate | null>(null);
   const [objUi, setObjUi] = useState<'off' | 'on' | 'lost'>('off');
   const ex = FORM_EXERCISE_MAP[exerciseId];
   const hold = ex.mode === 'hold';
@@ -171,6 +180,17 @@ export function LiveView({ initialItem, workout }: { initialItem: string; workou
   itemRef.current = item;
   /** voice coach state */
   const coach = useRef({ lastCue: 0, lastVis: 0, hiddenSince: null as number | null, partialSaid: false, streak: 0 });
+  /** fatigue of the current set: lifting speeds, lowest estimate announced so far */
+  const effort = useRef({ speeds: [] as (number | null | undefined)[], said: 9, lastT: 0, est: null as FatigueEstimate | null });
+  const fatigueOn = useRef(settings.fatigue);
+  fatigueOn.current = settings.fatigue;
+  /** reps of the current set that are already in the technique history */
+  const logged = useRef(0);
+  const [targetRir] = useState(() => {
+    const t = useDB.getState().tables;
+    const day = workout ? t.workout_sessions[workout.sessionId]?.plan_day_id : null;
+    return (day ? Object.values(t.plan_exercises).find((p) => !p.deleted && p.plan_day_id === day && p.exercise_id === workout?.exerciseId)?.target_rir : null) ?? 2;
+  });
   const lastTap = useRef(0);
   const countdownTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const rec = useRef<{ recorder: MediaRecorder; canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; chunks: Blob[]; start: number; end: number; t0: number; repsAtStart: number; adjAtStart: number; mime: string } | null>(null);
@@ -181,6 +201,12 @@ export function LiveView({ initialItem, workout }: { initialItem: string; workou
   holdRef.current = hold;
   const objUiRef = useRef(objUi);
   objUiRef.current = objUi;
+
+  function clearEffort() {
+    effort.current = { speeds: [], said: 9, lastT: 0, est: null };
+    logged.current = 0;
+    setFatigue(null);
+  }
 
   // analyzer per exercise
   useEffect(() => {
@@ -196,6 +222,7 @@ export function LiveView({ initialItem, workout }: { initialItem: string; workou
     setFb(null);
     setReps([]);
     setAdj(0);
+    clearEffort();
     coach.current = { ...coach.current, partialSaid: false, streak: 0 };
   }, [item]);
 
@@ -259,18 +286,33 @@ export function LiveView({ initialItem, workout }: { initialItem: string; workou
     navigator.vibrate?.(r.status === 'bad' ? [40, 60, 40] : 30);
     const c = coach.current;
     c.streak = r.status === 'good' ? c.streak + 1 : 0;
+    // tiring: the lifting phase gets slower
+    const e = effort.current;
+    if (e.lastT && r.t - e.lastT > NEW_SET_GAP_MS) Object.assign(e, { speeds: [], said: 9 });
+    e.lastT = r.t;
+    e.speeds.push(r.speed);
+    e.est = fatigueOn.current ? estimateFatigue(e.speeds) : null;
+    setFatigue(e.est);
+    const tired = fatigueCue(e.est, targetRir, e.said);
+    if (tired) {
+      e.said = e.est!.rir;
+      if (tired.stop) setToast(tired.text);
+    }
     if (!voiceRef.current) return;
     // the count first and right away, tips after it
     speak(String(Math.max(0, r.index + adjRef.current)), true);
     const now = Date.now();
-    if (r.status !== 'good' && now - c.lastCue > 5000) {
+    if (tired) {
+      c.lastCue = now;
+      setTimeout(() => speak(tired.text), 650);
+    } else if (r.status !== 'good' && now - c.lastCue > 5000) {
       c.lastCue = now;
       setTimeout(() => speak(r.cue), 650);
     } else if (r.status === 'good' && c.streak > 0 && c.streak % 5 === 0 && now - c.lastCue > 5000) {
       c.lastCue = now;
       setTimeout(() => speak(PRAISE[(c.streak / 5 - 1) % PRAISE.length]), 650);
     }
-  }, []);
+  }, [targetRir]);
 
   /** coaching between reps: body out of the frame, partly hidden, red form during the rep */
   const coachFrame = (f: FormFeedback | null) => {
@@ -302,6 +344,8 @@ export function LiveView({ initialItem, workout }: { initialItem: string; workou
   useEffect(() => {
     let raf = 0;
     let lastDetect = 0;
+    /** duration of the last pose detection (ms) */
+    let detectMs = 0;
     let lastTrack = 0;
     let lastUi = 0;
     const tick = () => {
@@ -369,7 +413,8 @@ export function LiveView({ initialItem, workout }: { initialItem: string; workou
       }
 
       const detector = detectorRef.current;
-      if (detector && t - lastDetect >= 30) {
+      // the object does the counting: it needs every frame, the skeleton is only drawn and gets a quarter of the time
+      if (detector && t - lastDetect >= (objRef.current?.counting ? Math.max(30, detectMs * 4) : 30)) {
         lastDetect = t;
         let pose: DetectedPose | null = null;
         try {
@@ -377,6 +422,7 @@ export function LiveView({ initialItem, workout }: { initialItem: string; workou
         } catch {
           pose = null;
         }
+        detectMs = performance.now() - t;
         poseRef.current = pose;
         const f = analyzerRef.current.update({ t, aspect: vw / vh, image: pose?.image ?? [], world: pose?.world ?? null });
         poseFbRef.current = f;
@@ -447,6 +493,7 @@ export function LiveView({ initialItem, workout }: { initialItem: string; workou
     setReps([]);
     setAdj(0);
     adjRef.current = 0;
+    clearEffort();
     coach.current = { ...coach.current, partialSaid: false, streak: 0, hiddenSince: null };
   }
 
@@ -535,11 +582,20 @@ export function LiveView({ initialItem, workout }: { initialItem: string; workou
     rec.current = null;
     r.end = Date.now();
     setRecordingSince(null);
+    rememberTechnique();
     if (r.recorder.state !== 'inactive') r.recorder.stop();
   }
 
   /** reps of the current set: from the tracked object in free mode, otherwise from the body */
   const currentSummary = (): SetSummary => (objRef.current?.counting ? objectSummary(objRef.current.analyzer) : analyzerRef.current.summary());
+
+  /** new reps of this set go into the technique history (once) */
+  function rememberTechnique() {
+    if (holdRef.current) return;
+    const all = currentSummary().results;
+    const saved = logTechnique({ item: itemRef.current, label: labelRef.current, exercise: exerciseRef.current, results: all.slice(logged.current), lossPct: effort.current.est?.lossPct ?? null });
+    if (saved) logged.current = all.length;
+  }
 
   async function finishRecording(r: NonNullable<typeof rec.current>) {
     const durationMs = (r.end || Date.now()) - r.start;
@@ -548,6 +604,7 @@ export function LiveView({ initialItem, workout }: { initialItem: string; workou
     // the part with the reps; before and after (walking to and from the bar) is skipped in playback
     const first = all[0];
     const last = all[all.length - 1];
+    const repsStartMs = first ? Math.max(0, Math.round(first.t - first.outMs - first.backMs - r.t0)) : undefined;
     let trimStartMs = first ? Math.max(0, Math.round(first.t - first.outMs - first.backMs - r.t0 - TRIM_PAD_MS)) : undefined;
     let trimEndMs = last ? Math.min(durationMs, Math.round(last.t - r.t0 + TRIM_PAD_MS)) : undefined;
     if (trimStartMs !== undefined && trimStartMs < 1000) trimStartMs = undefined;
@@ -573,6 +630,7 @@ export function LiveView({ initialItem, workout }: { initialItem: string; workou
           durationMs,
           trimStartMs,
           trimEndMs,
+          repsStartMs,
           mimeType: blob.type,
           size: blob.size,
           thumb: thumb.toDataURL('image/jpeg', 0.7),
@@ -596,6 +654,7 @@ export function LiveView({ initialItem, workout }: { initialItem: string; workou
     cancelCountdown();
     if (rec.current) stopRecording();
     const s = currentSummary();
+    rememberTechnique();
     const sum = hold ? s : { ...s, reps: Math.max(0, s.reps + adjRef.current) };
     setSummary(sum);
     setSheet('summary');
@@ -613,7 +672,9 @@ export function LiveView({ initialItem, workout }: { initialItem: string; workou
       .filter((s) => !s.deleted && s.session_id === workout.sessionId && s.exercise_id === workout.exerciseId && !s.completed)
       .sort((a, b) => a.set_index - b.set_index);
     const target = sets[0] ?? addSet(workout.sessionId, workout.exerciseId);
-    updateSet(target.id, { reps: count });
+    // estimated reps in reserve, unless a value was entered already
+    const rir = effort.current.est && effort.current.est.rir < 4 && target.rir === null ? effort.current.est.rir : null;
+    updateSet(target.id, { reps: count, ...(rir !== null ? { rir } : {}) });
     const fresh = useDB.getState().tables.workout_sets[target.id];
     if (fresh && !fresh.completed) toggleSetComplete(fresh);
     router.back();
@@ -645,7 +706,7 @@ export function LiveView({ initialItem, workout }: { initialItem: string; workou
   const status = fb?.status ?? 'none';
   const color = STATUS_COLORS[status];
   const ready = cam === 'ready' && (model === 'ready' || objUi !== 'off');
-  const recSecs = recordingSince ? Math.floor((now - recordingSince) / 1000) : 0;
+  const recSecs = recordingSince ? Math.max(0, Math.floor((now - recordingSince) / 1000)) : 0;
   const freeHint = cam === 'ready' && exerciseId === 'free' && objUi === 'off';
   const showSetup = ready && !freeHint && (!fb || !fb.visible || !fb.ready);
   const counter = hold ? Math.floor((fb?.holdMs ?? 0) / 1000) : Math.max(0, (fb?.reps ?? 0) + adj);
@@ -689,6 +750,16 @@ export function LiveView({ initialItem, workout }: { initialItem: string; workou
           />
         </View>
 
+        {/* above the hints, so it does not move away under the finger when one appears */}
+        {objUi !== 'off' && (
+          <Pressable onPress={stopTracking} testID="live-object" accessibilityRole="button" accessibilityLabel="Objektverfolgung beenden" style={[{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 12, paddingRight: 8, paddingVertical: 6, borderRadius: radius.pill }, glass]}>
+            <Ionicons name={objUi === 'lost' ? 'help-circle-outline' : 'locate'} size={16} color={objUi === 'lost' ? colors.warning : colors.accent} />
+            <Text variant="smallMedium" testID="live-object-state">
+              {objUi === 'lost' ? 'Verloren, neu antippen' : 'Objekt wird verfolgt'}
+            </Text>
+            <Ionicons name="close-circle" size={18} color={colors.textSecondary} />
+          </Pressable>
+        )}
         {ready && fb && !(freeHint && !fb.visible) && (
           <View style={{ alignItems: 'flex-start', gap: 6 }}>
             <View testID="live-status" accessibilityLabel={`Status: ${STATUS_LABEL_DE[status]}`} style={[{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 6, borderRadius: radius.pill }, glass]}>
@@ -703,15 +774,6 @@ export function LiveView({ initialItem, workout }: { initialItem: string; workou
               </Text>
             )}
           </View>
-        )}
-        {objUi !== 'off' && (
-          <Pressable onPress={stopTracking} testID="live-object" accessibilityRole="button" accessibilityLabel="Objektverfolgung beenden" style={[{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 12, paddingRight: 8, paddingVertical: 6, borderRadius: radius.pill }, glass]}>
-            <Ionicons name={objUi === 'lost' ? 'help-circle-outline' : 'locate'} size={16} color={objUi === 'lost' ? colors.warning : colors.accent} />
-            <Text variant="smallMedium" testID="live-object-state">
-              {objUi === 'lost' ? 'Verloren, neu antippen' : 'Objekt wird verfolgt'}
-            </Text>
-            <Ionicons name="close-circle" size={18} color={colors.textSecondary} />
-          </Pressable>
         )}
       </View>
 
@@ -819,6 +881,11 @@ export function LiveView({ initialItem, workout }: { initialItem: string; workou
               <Text variant="caption" tone="secondary">
                 {hold ? 'Sekunden gehalten' : 'Wiederholungen'}
               </Text>
+              {fatigue && fatigue.rir < 4 && (
+                <Text variant="caption" tone="warning" testID="live-fatigue">
+                  {RIR_WORDS[fatigue.rir]}
+                </Text>
+              )}
             </View>
             {!hold && <StepButton icon="add" label="Eine Wiederholung dazu" testID="live-plus" onPress={() => adjust(1)} />}
           </View>
@@ -885,16 +952,16 @@ export function LiveView({ initialItem, workout }: { initialItem: string; workou
                 <Text variant="h2">{label}</Text>
                 <View style={{ flexDirection: 'row', gap: spacing.sm }}>
                   {[
-                    hold ? ['Sekunden', Math.floor(summary.holdMs / 1000), colors.text] : ['Wiederholungen', summary.reps, colors.text],
+                    hold ? ['Sekunden', Math.floor(summary.holdMs / 1000), colors.text] : ['Wdh.', summary.reps, colors.text],
                     ['Sauber', summary.good, STATUS_COLORS.good],
                     ['Okay', summary.ok, STATUS_COLORS.ok],
                     ['Korrigieren', summary.bad, STATUS_COLORS.bad],
                   ].map(([label, value, c]) => (
-                    <View key={label as string} style={{ flex: 1, backgroundColor: colors.surface, borderRadius: radius.lg, padding: spacing.md, gap: 2 }}>
+                    <View key={label as string} style={{ flex: 1, backgroundColor: colors.surface, borderRadius: radius.lg, paddingVertical: spacing.md, paddingHorizontal: spacing.sm, gap: 2 }}>
                       <Text variant="number" color={c as string}>
                         {String(value)}
                       </Text>
-                      <Text variant="small" tone="secondary" numberOfLines={1}>
+                      <Text variant="caption" tone="secondary" numberOfLines={1}>
                         {label as string}
                       </Text>
                     </View>
@@ -903,6 +970,11 @@ export function LiveView({ initialItem, workout }: { initialItem: string; workou
                 {summary.avgOutMs !== null && summary.avgBackMs !== null && (
                   <Text variant="small" tone="secondary">
                     Tempo Ø {(summary.avgOutMs / 1000).toFixed(1).replace('.', ',')} s {ex.direction === 'up' ? 'hoch' : 'runter'} · {(summary.avgBackMs / 1000).toFixed(1).replace('.', ',')} s {ex.direction === 'up' ? 'runter' : 'hoch'}
+                  </Text>
+                )}
+                {fatigue && fatigue.lossPct >= 10 && (
+                  <Text variant="small" tone="secondary" testID="summary-fatigue">
+                    Am Ende {fatigue.lossPct} % langsamer. {fatigue.rir < 4 ? `Geschätzt ${RIR_WORDS[fatigue.rir]} im Tank${workout ? ', wird als RIR eingetragen' : ''}.` : 'Da war noch einiges im Tank.'}
                   </Text>
                 )}
                 {summary.results.filter((r) => r.status !== 'good').length > 0 && (

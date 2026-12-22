@@ -8,7 +8,7 @@
  * value is back near the start. Touch-and-go reps and pauses work, half reps
  * below the minimal range are ignored.
  */
-import { FORM_EXERCISE_MAP, type FormExercise, type FormExerciseId, type FormRule, type FormStatus, type RuleCtx, type RuleResult } from './exercises';
+import { FORM_EXERCISE_MAP, liftPhase, type FormExercise, type FormExerciseId, type FormRule, type FormStatus, type RuleCtx, type RuleResult } from './exercises';
 import { PoseCtx, type PoseFrame, type View } from './pose';
 
 export interface RepResult {
@@ -21,6 +21,8 @@ export interface RepResult {
   outMs: number;
   backMs: number;
   t: number;
+  /** average speed of the lifting phase (metric units per second), null = not measurable */
+  speed?: number | null;
 }
 
 export interface TrailPoint {
@@ -77,6 +79,42 @@ const HIST_MS = 3000;
 const REP_TIMEOUT_MS = 15000;
 const BANNER_MS = 1800;
 const DEBOUNCE_FRAMES = 3;
+/** the lifting speed is taken between these shares of the range (start and turnaround are fuzzy) */
+const SPEED_FROM = 0.3;
+const SPEED_TO = 0.85;
+
+/**
+ * Average speed of the lifting phase of one rep. `track` = movement away from the
+ * start position over time, `range` = distance to the turnaround.
+ */
+export function liftSpeed(track: { t: number; d: number }[], range: number, phase: 'out' | 'back'): number | null {
+  if (!(range > 0) || track.length < 4) return null;
+  const lo = range * SPEED_FROM;
+  const hi = range * SPEED_TO;
+  // crossing time, interpolated between two frames
+  const at = (i: number, level: number) => {
+    const a = track[i - 1];
+    const b = track[i];
+    return a.t + ((level - a.d) / (b.d - a.d || 1)) * (b.t - a.t);
+  };
+  let from: number | null = null;
+  let to: number | null = null;
+  if (phase === 'out') {
+    for (let i = 1; i < track.length && to === null; i++) {
+      if (track[i - 1].d < lo && track[i].d >= lo) from = at(i, lo);
+      if (track[i - 1].d < hi && track[i].d >= hi) to = at(i, hi);
+    }
+    from ??= track[0].d >= lo ? track[0].t : null;
+  } else {
+    for (let i = track.length - 1; i > 0 && from === null; i--) {
+      if (track[i - 1].d > lo && track[i].d <= lo) to = at(i, lo);
+      if (track[i - 1].d >= hi && track[i].d < hi) from = at(i, hi);
+    }
+    to ??= track[track.length - 1].t;
+  }
+  if (from === null || to === null || to - from < 40) return null;
+  return Math.round(((hi - lo) / ((to - from) / 1000)) * 10) / 10;
+}
 const MAX_TRAIL = 150;
 
 export function createFormAnalyzer(id: FormExerciseId) {
@@ -89,6 +127,8 @@ export function createFormAnalyzer(id: FormExerciseId) {
   let stableMin = 0;
   let stableMax = 0;
   let rest: number | null = null;
+  /** rest was guessed from a running movement and may still lie in the middle of it */
+  let restGuessed = false;
   let phase: FormFeedback['phase'] = 'rest';
   let dir = fixedDir;
   /** free mode: direction of the first counted rep */
@@ -111,6 +151,8 @@ export function createFormAnalyzer(id: FormExerciseId) {
   let pending: FormStatus | null = null;
   let pendingCount = 0;
   let trails: TrailPoint[][] = [];
+  /** movement away from the start position during the current rep (for the lifting speed) */
+  let track: { t: number; d: number }[] = [];
   /** after a rep counted: wait for the start position to judge lockout / full extension */
   let settle: { result: RepResult; worst: RuleResult | null; best: number; ctx: PoseCtx; since: number; dir: number } | null = null;
 
@@ -143,6 +185,7 @@ export function createFormAnalyzer(id: FormExerciseId) {
     }
     if (hi - lo < need) return;
     rest = fixedDir === -1 ? hi : lo;
+    restGuessed = true;
     startLean = pose.leanSigned;
     startPose = pose;
   }
@@ -159,6 +202,7 @@ export function createFormAnalyzer(id: FormExerciseId) {
     // the start position this rep came back to
     if (rest !== null && Number.isFinite(settle.best)) {
       rest = settle.best;
+      restGuessed = false;
       startLean = settle.ctx.leanSigned;
       startPose = settle.ctx;
     }
@@ -289,6 +333,13 @@ export function createFormAnalyzer(id: FormExerciseId) {
     if (phase === 'rest') {
       if (stable(STABLE_MS)) {
         rest = (stableMin + stableMax) / 2;
+        restGuessed = false;
+        startLean = pose.leanSigned;
+        startPose = pose;
+      } else if (rest !== null && ex.direction !== 'auto' && -fixedDir * (ema - rest) > (restGuessed ? 0 : minRom() * 0.35)) {
+        // counting began in the middle of a rep or at the turning point: follow the movement to its real start position
+        rest = ema;
+        restGuessed = true;
         startLean = pose.leanSigned;
         startPose = pose;
       }
@@ -306,10 +357,12 @@ export function createFormAnalyzer(id: FormExerciseId) {
           repStart = t;
           repWorst = null;
           trails = [];
+          track = hist.slice(-4).map((h) => ({ t: h.t, d: d * (h.v - rest!) }));
         }
       }
     } else if (rest !== null) {
       const exc = () => dir * (extreme - rest!);
+      if (track.length < 900) track.push({ t, d: dir * (ema - rest) });
       if (phase === 'out') {
         if (dir * (ema - extreme) > 0) {
           extreme = ema;
@@ -338,6 +391,8 @@ export function createFormAnalyzer(id: FormExerciseId) {
             outMs: Math.max(0, turnAt - repStart),
             backMs: Math.max(0, t - turnAt),
             t,
+            // free mode: the metric is a height in the image (down = larger), lifting = upwards
+            speed: liftSpeed(track, exc(), ex.id === 'free' ? (dir === -1 ? 'out' : 'back') : liftPhase(ex.id)),
           };
           results.push(completed);
           lastRep = completed;
@@ -429,12 +484,14 @@ export function createFormAnalyzer(id: FormExerciseId) {
 
   function reset() {
     ema = rest = null;
+    restGuessed = false;
     stableSince = null;
     phase = 'rest';
     results.length = 0;
     lastRep = null;
     lastRepAt = -Infinity;
     trails = [];
+    track = [];
     settle = null;
     lockedDir = null;
     startPose = null;

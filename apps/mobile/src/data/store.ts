@@ -6,7 +6,7 @@
 import { create } from 'zustand';
 import { AppState, Platform } from 'react-native';
 import { randomUUID } from 'expo-crypto';
-import type { BaseRow } from '@gymolingo/core';
+import type { BaseRow, ShoppingItem, TechniqueEntry } from '@gymolingo/core';
 import { kv } from './kv';
 import { SINGLETON_TABLES, TABLES, type TableName, type TableTypes } from './tables';
 
@@ -65,7 +65,14 @@ export interface DBState {
     /** own fun status ("🥤 Monster Zero White intus"); pending = not yet on the server */
     status?: { emoji: string; text: string; until: string | null; pending?: boolean } | null;
     /** camera form check: stored recordings (local only), voice, model accuracy, last choices */
-    formCheck?: { maxRecordings?: number; voice?: boolean; accuracy?: 'lite' | 'full'; exercise?: string; facing?: 'user' | 'environment'; startDelay?: number };
+    formCheck?: { maxRecordings?: number; voice?: boolean; accuracy?: 'lite' | 'full'; exercise?: string; facing?: 'user' | 'environment'; startDelay?: number; fatigue?: boolean };
+    /** training by daily form: day on which the question was skipped / the lighter suggestions were turned off */
+    readinessSkip?: string;
+    readinessOff?: string;
+    /** shopping list (this device only) */
+    shopping?: ShoppingItem[];
+    /** technique per finished set (camera), newest last, capped */
+    technique?: TechniqueEntry[];
   };
 }
 
@@ -124,23 +131,21 @@ export async function flush() {
   changedTables.clear();
   const writeMeta = metaChanged;
   metaChanged = false;
-  await Promise.all([
-    ...tables.map((t) => kv.set(tableKey(t), JSON.stringify(Object.values(s.tables[t])))),
-    writeMeta || tables.length
-      ? kv.set(
-          META_KEY,
-          JSON.stringify({
-            userId: s.userId,
-            accountUserId: s.accountUserId,
-            installedAt: s.installedAt,
-            dirty: s.dirty,
-            cursors: s.cursors,
-            lastSyncAt: s.lastSyncAt,
-            prefs: s.prefs,
-          }),
-        )
-      : Promise.resolve(),
-  ]);
+  const entries = tables.map((t): [string, string] => [tableKey(t), JSON.stringify(Object.values(s.tables[t]))]);
+  if (writeMeta || tables.length)
+    entries.push([
+      META_KEY,
+      JSON.stringify({
+        userId: s.userId,
+        accountUserId: s.accountUserId,
+        installedAt: s.installedAt,
+        dirty: s.dirty,
+        cursors: s.cursors,
+        lastSyncAt: s.lastSyncAt,
+        prefs: s.prefs,
+      }),
+    ]);
+  await kv.setMany(entries);
 }
 
 AppState.addEventListener?.('change', (state) => {

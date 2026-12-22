@@ -22,7 +22,7 @@ import {
 import { Screen, Row, Section } from '@/ui/Screen';
 import { Text } from '@/ui/Text';
 import { Card } from '@/ui/Card';
-import { IconButton } from '@/ui/Button';
+import { Button, IconButton } from '@/ui/Button';
 import { ProgressRing } from '@/ui/ProgressRing';
 import { ProgressBar } from '@/ui/ProgressBar';
 import { BarChart } from '@/ui/Charts';
@@ -53,7 +53,8 @@ export default function Nutrition() {
       testID="nutrition-screen"
       right={
         <Row gap={spacing.sm}>
-          <IconButton icon="book-outline" accessibilityLabel="Rezepte" onPress={() => router.push('/nutrition/recipes')} />
+          <IconButton icon="cart-outline" accessibilityLabel="Einkaufsliste" testID="open-shopping" onPress={() => router.push('/nutrition/shopping')} />
+          <IconButton icon="book-outline" accessibilityLabel="Rezepte" testID="open-recipes" onPress={() => router.push('/nutrition/recipes')} />
           <IconButton icon="barcode-outline" accessibilityLabel="Barcode scannen" testID="open-scanner" onPress={() => router.push(`/nutrition/scan?date=${date}&meal=${defaultMeal()}`)} />
         </Row>
       }
@@ -91,6 +92,7 @@ export default function Nutrition() {
           <MacroRow label="Kohlenhydrate" value={day.totals.carbs_g} target={p.carbs_target_g} color={colors.carbs} />
           <MacroRow label="Fett" value={day.totals.fat_g} target={p.fat_target_g} color={colors.fat} />
         </View>
+        {isToday && <Button title="Was esse ich noch?" icon="restaurant-outline" variant="secondary" size="sm" style={{ marginTop: spacing.lg }} testID="open-ideas" onPress={() => router.push(`/nutrition/ideas?meal=${defaultMeal()}`)} />}
         {day.estimatedEntries > 0 && (
           <Row gap={6} style={{ marginTop: spacing.md }}>
             <Ionicons name="information-circle-outline" size={16} color={colors.warning} />

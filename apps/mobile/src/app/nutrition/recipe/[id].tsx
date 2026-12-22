@@ -14,6 +14,7 @@ import { useRow, useRows } from '@/data/hooks';
 import { insert, remove, update } from '@/data/store';
 import { requestSync } from '@/data/sync';
 import { persistOffFood, useFoodSearch } from '@/features/foods';
+import { addToShopping, recipeIngredients } from '@/features/shopping';
 import { confirm } from '@/lib/dialog';
 
 export default function RecipeEditor() {
@@ -22,6 +23,9 @@ export default function RecipeEditor() {
   const allItems = useRows('recipe_items');
   const items = useMemo(() => allItems.filter((i) => i.recipe_id === id), [allItems, id]);
   const [q, setQ] = useState('');
+  /** portions to shop for */
+  const [shop, setShop] = useState<number | null>(null);
+  const [added, setAdded] = useState(false);
   const search = useFoodSearch(q);
   const totals = useMemo(() => recipeNutrients(items.map((i) => ({ ...i, amount_g: Number(i.amount_g) }))), [items]);
 
@@ -33,6 +37,7 @@ export default function RecipeEditor() {
     );
   }
   const servings = Math.max(1, Number(recipe.servings));
+  const shopFor = shop ?? Math.round(servings);
   const perPortion = (v: number) => formatNumberDE(v / servings, 0);
 
   const addIngredient = (food: FoodItem) => {
@@ -114,6 +119,33 @@ export default function RecipeEditor() {
       </Section>
 
       <Button title="Portion eintragen" icon="add" disabled={items.length === 0} testID="log-recipe" onPress={() => router.push(`/nutrition/food?ref=${encodeURIComponent(`recipe:${recipe.id}`)}&date=${todayISO()}&meal=lunch`)} />
+      {items.length > 0 && (
+        <Card padding={spacing.md}>
+          <Row>
+            <View style={{ flex: 1 }}>
+              <Text variant="bodyMedium">Einkaufen für</Text>
+              <Text variant="small" tone="secondary">
+                {shopFor} {shopFor === 1 ? 'Portion' : 'Portionen'}
+              </Text>
+            </View>
+            <IconButton icon="remove" size={36} accessibilityLabel="Weniger Portionen" onPress={() => { setShop(Math.max(1, shopFor - 1)); setAdded(false); }} />
+            <IconButton icon="add" size={36} accessibilityLabel="Mehr Portionen" testID="shop-more" onPress={() => { setShop(Math.min(30, shopFor + 1)); setAdded(false); }} />
+          </Row>
+          <Button
+            title={added ? 'Liste ansehen' : 'Auf die Einkaufsliste'}
+            icon={added ? 'checkmark' : 'cart-outline'}
+            variant="secondary"
+            size="sm"
+            style={{ marginTop: spacing.md }}
+            testID="recipe-to-shopping"
+            onPress={() => {
+              if (added) return router.push('/nutrition/shopping');
+              addToShopping(recipeIngredients(recipe.id, shopFor / servings));
+              setAdded(true);
+            }}
+          />
+        </Card>
+      )}
       <Button
         title="Rezept löschen"
         variant="danger"

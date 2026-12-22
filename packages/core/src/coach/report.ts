@@ -203,7 +203,7 @@ export function buildWeeklyReport(
     recovery: {
       avgSleep: r1(avg(checks.map((c) => c.sleep_hours).filter((x): x is number => typeof x === 'number'))),
       avgEnergy: r1(avg(checks.map((c) => c.energy).filter((x): x is number => typeof x === 'number'))),
-      checkins: checks.length,
+      checkins: checks.filter((c) => c.day_closed !== false).length,
     },
     achievements: [],
     recommendations: [],

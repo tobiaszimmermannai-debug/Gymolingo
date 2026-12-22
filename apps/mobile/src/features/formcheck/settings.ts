@@ -18,6 +18,7 @@ export function useFormSettings() {
     item,
     maxRecordings: f?.maxRecordings ?? DEFAULT_MAX_RECORDINGS,
     voice: f?.voice ?? true,
+    fatigue: f?.fatigue ?? true,
     accuracy: f?.accuracy ?? 'full',
     exercise,
     facing: f?.facing ?? 'user',

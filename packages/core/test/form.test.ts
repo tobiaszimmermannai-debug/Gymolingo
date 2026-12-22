@@ -391,6 +391,29 @@ describe('real gym conditions', () => {
     expect(feed(a, 0, 3, (x) => squat(x)).reps).toBe(3);
   });
 
+  it('counts wherever in the movement it is started (recording begins mid-set)', () => {
+    for (const fps of [15, 22, 30])
+      for (const period of [1000, 1400, 2000])
+        for (let delay = 0; delay < period; delay += period / 16) {
+          const a = createFormAnalyzer('squat');
+          let resetAt = Infinity;
+          let reps = -1;
+          for (let t = 0; t < resetAt + period * 5; t += 1000 / fps) {
+            if (reps < 0 && t >= resetAt) {
+              a.reset();
+              reps = 0;
+            }
+            const el = t - 1200;
+            const f = a.update(frame(t, squat(el < 0 ? 0 : (1 - Math.cos((2 * Math.PI * el) / period)) / 2)));
+            if (!f.rep) continue;
+            if (reps >= 0) reps++;
+            else resetAt = Math.min(resetAt, t + delay);
+          }
+          // five more reps, the one in progress may be lost
+          expect(reps, `${fps} fps, ${period} ms per rep, ${delay} ms after a rep`).toBeGreaterThanOrEqual(4);
+        }
+  });
+
   it('knee hidden behind a plate or bench: still counts, softer grading', () => {
     const a = createFormAnalyzer('squat');
     const r = feed(a, 0, 3, (x) => squat(x), [25, 26], 30);
@@ -424,5 +447,34 @@ describe('real gym conditions', () => {
     expect(feed(a, before.t, 2, small, [], 15).reps).toBe(2);
     a.learn(-1);
     expect(a.sensitivity()).toBeGreaterThan(0.75);
+  });
+});
+
+describe('lifting speed per rep', () => {
+  it('a slower way up lowers the speed of a squat, a slower way down does not', () => {
+    const angle = lerp(175, 85);
+    const a = createFormAnalyzer('squat');
+    let t = 0;
+    const speeds: number[] = [];
+    const step = (x: number) => {
+      const f = a.update(frame(t, sideLegs(angle(x), 'balance')));
+      if (f.rep) speeds.push(f.rep.speed!);
+      t += 1000 / 30;
+    };
+    const half = (from: number, to: number, ms: number) => {
+      const n = Math.round((ms / 1000) * 30);
+      for (let i = 1; i <= n; i++) step(from + ((to - from) * (1 - Math.cos((Math.PI * i) / n))) / 2);
+    };
+    for (let i = 0; i < 30; i++) step(0);
+    for (const [down, up] of [[1000, 800], [2000, 800], [1000, 1600]]) {
+      half(0, 1, down);
+      half(1, 0, up);
+      for (let i = 0; i < 12; i++) step(0);
+    }
+    expect(speeds).toHaveLength(3);
+    expect(speeds[1] / speeds[0]).toBeGreaterThan(0.85);
+    expect(speeds[1] / speeds[0]).toBeLessThan(1.15);
+    expect(speeds[2] / speeds[0]).toBeGreaterThan(0.4);
+    expect(speeds[2] / speeds[0]).toBeLessThan(0.62);
   });
 });

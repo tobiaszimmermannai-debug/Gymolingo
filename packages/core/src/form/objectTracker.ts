@@ -12,7 +12,7 @@
  * path, and how much slower it got (fatigue / velocity loss).
  */
 import type { FormStatus } from './exercises';
-import type { TrailPoint } from './analyzer';
+import { liftSpeed, type TrailPoint } from './analyzer';
 
 export interface GrayFrame {
   data: Float32Array;
@@ -203,6 +203,8 @@ export interface ObjectRep {
   rom: number;
   durationMs: number;
   t: number;
+  /** average speed of the way up (% of the frame height per second) */
+  speed?: number | null;
 }
 
 export interface ObjectFeedback {
@@ -235,6 +237,7 @@ export function createObjectAnalyzer(minRomPct = 6) {
   let extreme = 0;
   let repStart = 0;
   let path: TrailPoint[] = [];
+  let track: { t: number; d: number }[] = [];
   let lastPath: TrailPoint[] = [];
   const reps: ObjectRep[] = [];
   let reference: { rom: number; durationMs: number; path: TrailPoint[]; wander: number } | null = null;
@@ -243,6 +246,16 @@ export function createObjectAnalyzer(minRomPct = 6) {
   const hist: { t: number; x: number; y: number }[] = [];
 
   const value = (p: { x: number; y: number }) => (axis === 'y' ? p.y : p.x) * 100;
+
+  /** moving without a pause: the last turning point serves as start position (counting works from either end) */
+  function inferRest(v: number) {
+    const vs = hist.map(value);
+    const turned = (i: number) => i > 1 && Math.abs(vs[i] - vs[0]) > 1 && Math.abs(v - vs[i]) >= minRomPct;
+    const hi = vs.indexOf(Math.max(...vs));
+    const lo = vs.indexOf(Math.min(...vs));
+    const last = Math.max(turned(hi) ? hi : -1, turned(lo) ? lo : -1);
+    if (last > 0) rest = vs[last];
+  }
 
   /** resample a path to n points along its length (for shape comparison) */
   function resample(pts: TrailPoint[], n = 16): TrailPoint[] {
@@ -338,6 +351,7 @@ export function createObjectAnalyzer(minRomPct = 6) {
       if (stable) rest = (bandMin + bandMax) / 2;
       // after a rep: the counting point lies before the real turnaround, follow the object back to its true rest
       else if (rest !== null && lockedDir && lockedDir * (v - rest) < 0) rest = v;
+      else if (rest === null) inferRest(v);
       if (rest !== null) {
         const d = lockedDir || Math.sign(v - rest) || 1;
         if (d * (v - rest) > minRomPct * 0.4) {
@@ -346,10 +360,12 @@ export function createObjectAnalyzer(minRomPct = 6) {
           extreme = v;
           repStart = t;
           path = [raw];
+          track = hist.slice(-4).map((h) => ({ t: h.t, d: d * (value(h) - rest!) }));
         }
       }
     } else if (rest !== null) {
       path.push(raw);
+      if (track.length < 900) track.push({ t, d: dir * (v - rest) });
       if (path.length > 300) path.shift();
       const exc = dir * (extreme - rest);
       if (phase === 'out') {
@@ -365,7 +381,7 @@ export function createObjectAnalyzer(minRomPct = 6) {
         const rom = Math.abs(extreme - rest);
         const durationMs = t - repStart;
         const g = grade(rom, durationMs, path);
-        completed = { index: reps.length + 1, status: g.status, cue: g.cue, rom: Math.round(rom * 10) / 10, durationMs, t };
+        completed = { index: reps.length + 1, status: g.status, cue: g.cue, rom: Math.round(rom * 10) / 10, durationMs, t, speed: liftSpeed(track, rom, axis === 'x' || dir === -1 ? 'out' : 'back') };
         reps.push(completed);
         lastRepAt = t;
         lastPath = path;
@@ -411,6 +427,7 @@ export function createObjectAnalyzer(minRomPct = 6) {
     stableSince = null;
     phase = 'rest';
     path = [];
+    track = [];
     hist.length = 0;
   }
 

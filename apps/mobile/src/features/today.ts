@@ -137,7 +137,7 @@ export function useTodayState() {
     }
     const steps = stepsByDate(data.steps).get(today)?.steps ?? null;
     const weighed = data.weights.some((w) => w.date === today && !w.deleted);
-    const checkinDone = data.checkins.some((c) => c.date === today && !c.deleted);
+    const checkinDone = data.checkins.some((c) => c.date === today && !c.deleted && c.day_closed !== false);
     const atRisk = (Object.entries(streaks) as [string, StreakResult][])
       .filter(([k, v]) => k !== 'trainingMeta' && v?.atRisk)
       .sort((a, b) => b[1].current - a[1].current)[0];

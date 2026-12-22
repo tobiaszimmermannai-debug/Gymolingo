@@ -119,7 +119,8 @@ export function buildDailyActivities(data: UserData, from: ISODate, to: ISODate)
     if (countsAsTraining(c.activity)) a.cardio += 1; // XP only for sport, not for vacuuming
     a.cardioKcal += c.kcal;
   }
-  for (const c of data.checkins) if (!c.deleted && inRange(c.date)) get(c.date).checkin = true;
+  // sleep/energy entered before a workout is not yet the evening check-in (day_closed)
+  for (const c of data.checkins) if (!c.deleted && c.day_closed !== false && inRange(c.date)) get(c.date).checkin = true;
   for (const w of data.weights) if (!w.deleted && inRange(w.date)) get(w.date).weighed = true;
 
   return [...map.values()].sort((a, b) => (a.date < b.date ? -1 : 1));

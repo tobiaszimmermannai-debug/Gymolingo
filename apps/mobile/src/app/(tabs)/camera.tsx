@@ -12,6 +12,8 @@ import { colors, radius, spacing } from '@/ui/theme';
 import { MAX_RECORDINGS_LIMIT, saveFormSettings, START_DELAYS, useFormSettings, VIEW_LABEL } from '@/features/formcheck/settings';
 import { ExercisePicker } from '@/features/formcheck/ExercisePicker';
 import { choiceName } from '@/features/formcheck/choices';
+import { TechniqueRow } from '@/features/formcheck/TechniqueRow';
+import { useTechniqueOverview } from '@/features/formcheck/technique';
 import { deleteRecording, recordingGroup, recordingsSupported, trimRecordings, useRecordings, type RecordingMeta } from '@/features/formcheck/recordings';
 import { confirm } from '@/lib/dialog';
 
@@ -31,6 +33,7 @@ const open = (id: string) => {
 export default function CameraTab() {
   const s = useFormSettings();
   const { items } = useRecordings();
+  const technique = useTechniqueOverview();
   const setMax = (n: number) => {
     const v = Math.max(1, Math.min(MAX_RECORDINGS_LIMIT, n));
     saveFormSettings({ maxRecordings: v });
@@ -65,6 +68,31 @@ export default function CameraTab() {
         <ExercisePicker selected={s.item} onPick={open} testPrefix="camera-ex-" collapseAll />
       </Section>
 
+      {technique.length > 0 && (
+        <Section
+          title="Technik"
+          action={
+            technique.length > 3 ? (
+              <Pressable onPress={() => router.push('/camera/technique')} hitSlop={10} accessibilityRole="button" testID="technique-all">
+                <Text variant="smallMedium" tone="accent">
+                  Alle {technique.length}
+                </Text>
+              </Pressable>
+            ) : (
+              <Text variant="small" tone="secondary">
+                saubere Wdh.
+              </Text>
+            )
+          }
+        >
+          <List testID="technique-list">
+            {technique.slice(0, 3).map((t) => (
+              <TechniqueRow key={t.item} t={t} />
+            ))}
+          </List>
+        </Section>
+      )}
+
       {recordingsSupported && (
         <Section
           title="Aufnahmen"
@@ -84,6 +112,13 @@ export default function CameraTab() {
                     <Text variant="bodyMedium" numberOfLines={1} style={{ flex: 1 }}>
                       {g.name}
                     </Text>
+                    {g.list.length > 1 && (
+                      <Pressable onPress={() => router.push(`/camera/compare?item=${encodeURIComponent(g.key)}`)} hitSlop={10} accessibilityRole="button" accessibilityLabel={`Aufnahmen ${g.name} vergleichen`} testID="camera-compare">
+                        <Text variant="smallMedium" tone="accent">
+                          Vergleichen
+                        </Text>
+                      </Pressable>
+                    )}
                     <Text variant="small" tone={g.list.length >= s.maxRecordings ? 'default' : 'secondary'} testID="camera-group-count">
                       {g.list.length}/{s.maxRecordings}
                     </Text>
@@ -135,6 +170,7 @@ export default function CameraTab() {
           )}
           <View style={{ paddingHorizontal: spacing.lg, paddingVertical: spacing.xs }}>
             <ToggleRow label="Sprachcoach" description="Zählt laut, gibt Tipps zur Technik. Am besten mit Kopfhörern." value={s.voice} onChange={(v) => saveFormSettings({ voice: v })} testID="camera-voice" />
+            <ToggleRow label="Ermüdung ansagen" description="Werden die Wiederholungen langsamer, schätzt der Coach, wie viele noch drin sind." value={s.fatigue} onChange={(v) => saveFormSettings({ fatigue: v })} testID="camera-fatigue" />
           </View>
           {recordingsSupported && (
             <View style={{ gap: spacing.sm, padding: spacing.lg }}>

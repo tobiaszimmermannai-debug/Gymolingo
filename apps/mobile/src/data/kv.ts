@@ -11,6 +11,9 @@ export const kv = {
   async set(key: string, value: string): Promise<void> {
     await Storage.setItemAsync(key, value);
   },
+  async setMany(entries: [string, string][]): Promise<void> {
+    await Promise.all(entries.map(([k, v]) => Storage.setItemAsync(k, v)));
+  },
   async remove(key: string): Promise<void> {
     await Storage.removeItemAsync(key);
   },

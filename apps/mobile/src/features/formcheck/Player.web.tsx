@@ -11,12 +11,15 @@ import { Segmented } from '@/ui/Chip';
 import { colors, radius, spacing } from '@/ui/theme';
 import { confirm } from '@/lib/dialog';
 import { deleteRecording, getRecordingBlob, listRecordings, type RecordingMeta } from './recordings.web';
+import { recordingGroup } from './recordingGroup';
 import { STATUS_COLORS } from './settings';
 
 export function RecordingPlayer({ id }: { id: string }) {
   const [meta, setMeta] = useState<RecordingMeta | null | undefined>(undefined);
   const [url, setUrl] = useState<string | null>(null);
   const [blob, setBlob] = useState<Blob | null>(null);
+  /** other recordings of the same exercise to compare with */
+  const [others, setOthers] = useState(0);
   const [part, setPart] = useState<'reps' | 'all'>('reps');
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
@@ -26,7 +29,9 @@ export function RecordingPlayer({ id }: { id: string }) {
     Promise.all([listRecordings(), getRecordingBlob(id)])
       .then(([all, b]) => {
         if (!alive) return;
-        setMeta(all.find((r) => r.id === id) ?? null);
+        const mine = all.find((r) => r.id === id) ?? null;
+        setMeta(mine);
+        setOthers(mine ? all.filter((r) => recordingGroup(r) === recordingGroup(mine)).length - 1 : 0);
         if (b) {
           objectUrl = URL.createObjectURL(b);
           setUrl(objectUrl);
@@ -117,16 +122,17 @@ export function RecordingPlayer({ id }: { id: string }) {
               ['Okay', meta.ok, STATUS_COLORS.ok],
               ['Korrigieren', meta.bad, STATUS_COLORS.bad],
             ].map(([label, value, c]) => (
-              <Card key={label as string} padding={spacing.md} style={{ flex: 1 }}>
+              <Card key={label as string} padding={spacing.sm} style={{ flex: 1 }}>
                 <Text variant="number" color={c as string}>
                   {String(value)}
                 </Text>
-                <Text variant="small" tone="secondary" numberOfLines={1}>
+                <Text variant="caption" tone="secondary" numberOfLines={1}>
                   {label as string}
                 </Text>
               </Card>
             ))}
           </Row>
+          {others > 0 && <Button title="Mit anderer Aufnahme vergleichen" icon="copy-outline" variant="secondary" onPress={() => router.push(`/camera/compare?item=${encodeURIComponent(recordingGroup(meta))}&id=${id}`)} testID="recording-compare" />}
           <Button title="Teilen oder speichern" icon="share-outline" onPress={share} testID="recording-share" />
           <Button
             title="Aufnahme löschen"

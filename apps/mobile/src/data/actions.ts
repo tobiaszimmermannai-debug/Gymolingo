@@ -15,6 +15,8 @@ import {
   type MealType,
   type PlanTemplate,
   type ProgressionSuggestion,
+  WARMUP_REST_SECONDS,
+  type WarmupSet,
   type WorkoutSession,
   type WorkoutSet,
 } from '@gymolingo/core';
@@ -225,19 +227,78 @@ function setRow(sessionId: string, exerciseId: string, order: number, index: num
   };
 }
 
-export function addExerciseToSession(sessionId: string, cfg: ExerciseConfig) {
+const sessionSets = (sessionId: string) => live(useDB.getState().tables.workout_sets).filter((x) => x.session_id === sessionId);
+
+/** startWeight: first weight for an exercise without history (estimated from the exercise it replaces) */
+export function addExerciseToSession(sessionId: string, cfg: ExerciseConfig, opts: { order?: number; startWeight?: number | null } = {}) {
   const s = useDB.getState();
-  const sets = live(s.tables.workout_sets).filter((x) => x.session_id === sessionId);
-  const order = sets.reduce((m, x) => Math.max(m, x.exercise_order), -1) + 1;
+  const order = opts.order ?? sessionSets(sessionId).reduce((m, x) => Math.max(m, x.exercise_order), -1) + 1;
   const last = lastPerformedSets(cfg.exercise.id, live(s.tables.workout_sessions), live(s.tables.workout_sets), sessionId).filter((x) => x.set_type !== 'warmup');
   const sugg = suggestionFor(cfg, sessionId);
+  const target = sugg.kind === 'first_time' && opts.startWeight ? opts.startWeight : sugg.weight_kg;
   insertMany(
     'workout_sets',
     Array.from({ length: cfg.target_sets }, (_, i) => {
       const prev = last[i] ?? last[last.length - 1];
-      return setRow(sessionId, cfg.exercise.id, order, i, 'working', prev ? prev.weight_kg : sugg.weight_kg, prev ? prev.reps : sugg.reps[i] ?? cfg.rep_min, sugg.weight_kg, sugg.reps[i] ?? null, cfg.rest_seconds);
+      return setRow(sessionId, cfg.exercise.id, order, i, 'working', prev ? prev.weight_kg : target, prev ? prev.reps : sugg.reps[i] ?? cfg.rep_min, target, sugg.reps[i] ?? null, cfg.rest_seconds);
     }),
   );
+}
+
+/** Puts an exercise of the running workout right before another one ("Gerät besetzt": do this in the meantime). */
+export function moveExerciseBefore(sessionId: string, exerciseId: string, beforeId: string) {
+  const sets = sessionSets(sessionId).sort((a, b) => a.exercise_order - b.exercise_order || a.set_index - b.set_index);
+  const ids = [...new Set(sets.map((x) => x.exercise_id))].filter((id) => id !== exerciseId);
+  const at = ids.indexOf(beforeId);
+  if (at < 0 || !sets.some((x) => x.exercise_id === exerciseId)) return;
+  ids.splice(at, 0, exerciseId);
+  for (const x of sets) if (x.exercise_order !== ids.indexOf(x.exercise_id)) update('workout_sets', x.id, { exercise_order: ids.indexOf(x.exercise_id) });
+}
+
+/** Adds an exercise (e.g. from another plan day) right before a waiting one. */
+export function insertExerciseBefore(sessionId: string, cfg: ExerciseConfig, beforeId: string) {
+  addExerciseToSession(sessionId, cfg);
+  moveExerciseBefore(sessionId, cfg.exercise.id, beforeId);
+}
+
+/** Replaces the open sets of an exercise by another exercise; finished sets stay in the workout. */
+export function replaceExercise(sessionId: string, fromId: string, cfg: ExerciseConfig, startWeight: number | null) {
+  const from = sessionSets(sessionId).filter((x) => x.exercise_id === fromId);
+  if (!from.length) return;
+  const order = from[0].exercise_order;
+  const open = from.filter((x) => !x.completed);
+  const count = Math.max(1, open.filter((x) => x.set_type !== 'warmup').length || cfg.target_sets);
+  // make room right after the original (it stays when some of its sets are done)
+  for (const x of sessionSets(sessionId)) if (x.exercise_order > order) update('workout_sets', x.id, { exercise_order: x.exercise_order + 1 });
+  addExerciseToSession(sessionId, { ...cfg, target_sets: count }, { order: order + 1, startWeight });
+  for (const x of open) remove('workout_sets', x.id);
+}
+
+/** Puts warm-up sets in front of the working sets. */
+export function insertWarmups(sessionId: string, exerciseId: string, warmups: WarmupSet[]) {
+  const sets = sessionSets(sessionId)
+    .filter((x) => x.exercise_id === exerciseId)
+    .sort((a, b) => a.set_index - b.set_index);
+  if (!sets.length || !warmups.length) return;
+  const at = sets.filter((x) => x.set_type === 'warmup').length;
+  // warm-ups of the last session come first in the list already, new ones follow them
+  const rest = sets.filter((x) => x.set_type !== 'warmup');
+  sets.filter((x) => x.set_type === 'warmup').forEach((x, i) => x.set_index !== i && update('workout_sets', x.id, { set_index: i }));
+  rest.forEach((x, i) => update('workout_sets', x.id, { set_index: at + warmups.length + i }));
+  insertMany(
+    'workout_sets',
+    warmups.map((w, i) => setRow(sessionId, exerciseId, sets[0].exercise_order, at + i, 'warmup', w.weight_kg, w.reps, null, null, WARMUP_REST_SECONDS)),
+  );
+}
+
+/** Writes a suggestion into the open working sets; `trim` also drops surplus open sets (light day with one set less). */
+export function applySuggestion(sets: WorkoutSet[], s: Pick<ProgressionSuggestion, 'weight_kg' | 'reps'>, trim = false) {
+  const working = sets.filter((x) => x.set_type !== 'warmup' && !x.deleted).sort((a, b) => a.set_index - b.set_index);
+  working.forEach((x, i) => {
+    if (x.completed) return;
+    if (trim && i >= s.reps.length) remove('workout_sets', x.id);
+    else update('workout_sets', x.id, { weight_kg: s.weight_kg, reps: s.reps[i] ?? s.reps[s.reps.length - 1] });
+  });
 }
 
 export function addSet(sessionId: string, exerciseId: string, type: WorkoutSet['set_type'] = 'working') {
@@ -369,8 +430,18 @@ export function logSteps(date: string, steps: number, source: 'manual' | 'apple_
   requestSync();
 }
 
+const todaysCheckin = (date: string) => live(useDB.getState().tables.daily_checkins).find((c) => c.date === date);
+
+/** Sleep and energy entered before a workout; the day itself is closed later by the evening check-in. */
+export function saveReadiness(date: string, data: { energy?: number | null; sleep_hours?: number | null }) {
+  const existing = todaysCheckin(date);
+  if (existing) update('daily_checkins', existing.id, data);
+  else insert('daily_checkins', { date, mood: null, energy: null, sleep_hours: null, note: null, ...data, day_closed: false, completed_at: nowISO() });
+  requestSync();
+}
+
 export function saveCheckin(date: string, data: { mood: number | null; energy: number | null; sleep_hours: number | null; note: string | null }) {
-  const existing = live(useDB.getState().tables.daily_checkins).find((c) => c.date === date);
+  const existing = todaysCheckin(date);
   if (existing) update('daily_checkins', existing.id, { ...data, day_closed: true, completed_at: nowISO() });
   else insert('daily_checkins', { date, ...data, day_closed: true, completed_at: nowISO() });
   requestSync();

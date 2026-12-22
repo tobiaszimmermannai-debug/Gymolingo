@@ -974,6 +974,10 @@ export const FORM_EXERCISES: FormExercise[] = [
 
 export const FORM_EXERCISE_MAP = Object.fromEntries(FORM_EXERCISES.map((e) => [e.id, e])) as Record<FormExerciseId, FormExercise>;
 
+/** exercises that start with the lowering phase: the lifting (concentric) phase is the way back */
+const LIFT_ON_WAY_BACK = new Set<FormExerciseId>(['squat', 'bench', 'pushup', 'lunge', 'legpress', 'rdl', 'dips', 'chestpress', 'abwheel']);
+export const liftPhase = (id: FormExerciseId): 'out' | 'back' => (LIFT_ON_WAY_BACK.has(id) ? 'back' : 'out');
+
 /** catalog exercise → form check pattern (every catalog exercise has one) */
 export const FORM_FOR_EXERCISE: Record<string, FormExerciseId> = {
   'bench-press': 'bench',

@@ -90,6 +90,22 @@ describe('reps from the object path', () => {
     expect(reps.map((r) => `${r.status}:${r.cue}`)).toEqual(Array(5).fill('good:Saubere Wiederholung'));
   });
 
+  it('counts wherever in the movement it is started, with and without a pause between reps', () => {
+    for (const fps of [8, 12, 20, 30])
+      for (const pause of [0, 300, 2000])
+        for (let s = 0; s < 16; s++) {
+          const cycle = pause + 1600;
+          const a = createObjectAnalyzer();
+          for (let t = 0; t < cycle * 5; t += 1000 / fps) {
+            const m = (t + (s * cycle) / 16) % cycle;
+            const k = m < pause ? 0 : (1 - Math.cos((2 * Math.PI * (m - pause)) / 1600)) / 2;
+            a.update(t, { x: 0.5, y: (190 - 110 * k) / 240 }, 4 / 3);
+          }
+          expect(a.summary().reps, `${fps} fps, ${pause} ms pause, start ${s}/16`).toBeGreaterThanOrEqual(3);
+          expect(a.summary().reps).toBeLessThanOrEqual(5);
+        }
+  });
+
   it('flags shorter reps and a changed path compared with the first reps', () => {
     const pts = [...path(2, 60)];
     const t0 = pts[pts.length - 1].t;

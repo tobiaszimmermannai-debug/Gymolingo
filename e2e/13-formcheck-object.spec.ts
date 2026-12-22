@@ -3,7 +3,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { expect, test } from '@playwright/test';
-import { completeOnboarding } from './helpers';
+import { completeOnboarding, seedPrefs } from './helpers';
 
 /**
  * Free mode: the fake camera plays a clip of a red, textured plate that rests,
@@ -64,6 +64,8 @@ async function findPlate(page: import('@playwright/test').Page) {
 test('free mode: tap the plate, the app follows it and counts the reps', async ({ page }) => {
   test.skip(!ffmpeg, 'ffmpeg missing for the test clip');
   await completeOnboarding(page);
+  // no GPU in CI: the small model leaves enough time for the tracking
+  await seedPrefs(page, { formCheck: { accuracy: 'lite' } });
   await page.goto('/camera/live?item=free');
   await expect(page.getByTestId('live-tap-hint')).toBeVisible({ timeout: 20_000 });
 

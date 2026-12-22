@@ -25,6 +25,8 @@ export interface RecordingMeta {
   /** the part with the reps: playback starts/ends here (the file itself stays whole) */
   trimStartMs?: number;
   trimEndMs?: number;
+  /** start of the first rep (videos are lined up here in the comparison) */
+  repsStartMs?: number;
 }
 
 export { recordingGroup } from './recordingGroup';

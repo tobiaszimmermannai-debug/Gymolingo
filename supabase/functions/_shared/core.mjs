@@ -2152,7 +2152,7 @@ function buildDailyActivities(data, from, to) {
     if (countsAsTraining(c.activity)) a.cardio += 1;
     a.cardioKcal += c.kcal;
   }
-  for (const c of data.checkins) if (!c.deleted && inRange(c.date)) get(c.date).checkin = true;
+  for (const c of data.checkins) if (!c.deleted && c.day_closed !== false && inRange(c.date)) get(c.date).checkin = true;
   for (const w of data.weights) if (!w.deleted && inRange(w.date)) get(w.date).weighed = true;
   return [...map.values()].sort((a, b) => a.date < b.date ? -1 : 1);
 }
@@ -2402,7 +2402,7 @@ function buildWeeklyReport(data, weekStartDate, opts = {}) {
     recovery: {
       avgSleep: r12(avg2(checks.map((c) => c.sleep_hours).filter((x) => typeof x === "number"))),
       avgEnergy: r12(avg2(checks.map((c) => c.energy).filter((x) => typeof x === "number"))),
-      checkins: checks.length
+      checkins: checks.filter((c) => c.day_closed !== false).length
     },
     achievements: [],
     recommendations: []
@@ -4649,6 +4649,8 @@ var FORM_EXERCISES = [
   }
 ];
 var FORM_EXERCISE_MAP = Object.fromEntries(FORM_EXERCISES.map((e) => [e.id, e]));
+var LIFT_ON_WAY_BACK = /* @__PURE__ */ new Set(["squat", "bench", "pushup", "lunge", "legpress", "rdl", "dips", "chestpress", "abwheel"]);
+var liftPhase = (id) => LIFT_ON_WAY_BACK.has(id) ? "back" : "out";
 var FORM_FOR_EXERCISE = {
   "bench-press": "bench",
   "incline-bench-press": "bench",
@@ -4733,6 +4735,35 @@ var HIST_MS = 3e3;
 var REP_TIMEOUT_MS = 15e3;
 var BANNER_MS = 1800;
 var DEBOUNCE_FRAMES = 3;
+var SPEED_FROM = 0.3;
+var SPEED_TO = 0.85;
+function liftSpeed(track, range2, phase) {
+  if (!(range2 > 0) || track.length < 4) return null;
+  const lo = range2 * SPEED_FROM;
+  const hi = range2 * SPEED_TO;
+  const at = (i, level) => {
+    const a = track[i - 1];
+    const b = track[i];
+    return a.t + (level - a.d) / (b.d - a.d || 1) * (b.t - a.t);
+  };
+  let from = null;
+  let to = null;
+  if (phase === "out") {
+    for (let i = 1; i < track.length && to === null; i++) {
+      if (track[i - 1].d < lo && track[i].d >= lo) from = at(i, lo);
+      if (track[i - 1].d < hi && track[i].d >= hi) to = at(i, hi);
+    }
+    from ??= track[0].d >= lo ? track[0].t : null;
+  } else {
+    for (let i = track.length - 1; i > 0 && from === null; i--) {
+      if (track[i - 1].d > lo && track[i].d <= lo) to = at(i, lo);
+      if (track[i - 1].d >= hi && track[i].d < hi) from = at(i, hi);
+    }
+    to ??= track[track.length - 1].t;
+  }
+  if (from === null || to === null || to - from < 40) return null;
+  return Math.round((hi - lo) / ((to - from) / 1e3) * 10) / 10;
+}
 var MAX_TRAIL = 150;
 function createFormAnalyzer(id) {
   const ex2 = FORM_EXERCISE_MAP[id];
@@ -4742,6 +4773,7 @@ function createFormAnalyzer(id) {
   let stableMin = 0;
   let stableMax = 0;
   let rest = null;
+  let restGuessed = false;
   let phase = "rest";
   let dir = fixedDir;
   let lockedDir = null;
@@ -4762,6 +4794,7 @@ function createFormAnalyzer(id) {
   let pending = null;
   let pendingCount = 0;
   let trails = [];
+  let track = [];
   let settle = null;
   let scale = null;
   let freeKey = "wrist";
@@ -4784,6 +4817,7 @@ function createFormAnalyzer(id) {
     }
     if (hi - lo < need) return;
     rest = fixedDir === -1 ? hi : lo;
+    restGuessed = true;
     startLean = pose.leanSigned;
     startPose = pose;
   }
@@ -4798,6 +4832,7 @@ function createFormAnalyzer(id) {
     }
     if (rest !== null && Number.isFinite(settle.best)) {
       rest = settle.best;
+      restGuessed = false;
       startLean = settle.ctx.leanSigned;
       startPose = settle.ctx;
     }
@@ -4821,12 +4856,12 @@ function createFormAnalyzer(id) {
     freeHist.push({ t: frame2.t, v });
     while (freeHist.length && frame2.t - freeHist[0].t > 4e3) freeHist.shift();
     if (phase === "rest") {
-      const range = (k) => {
+      const range2 = (k) => {
         const xs = freeHist.map((h) => h.v[k]).filter((x) => x !== void 0);
         return xs.length ? Math.max(...xs) - Math.min(...xs) : 0;
       };
-      const best = ["wrist", "hip", "shoulder"].reduce((a, k) => range(k) > range(a) ? k : a, freeKey);
-      if (best !== freeKey && range(best) > minRom() && range(best) > 1.5 * range(freeKey)) {
+      const best = ["wrist", "hip", "shoulder"].reduce((a, k) => range2(k) > range2(a) ? k : a, freeKey);
+      if (best !== freeKey && range2(best) > minRom() && range2(best) > 1.5 * range2(freeKey)) {
         freeKey = best;
         ema = rest = null;
         lockedDir = null;
@@ -4913,6 +4948,12 @@ function createFormAnalyzer(id) {
     if (phase === "rest") {
       if (stable(STABLE_MS)) {
         rest = (stableMin + stableMax) / 2;
+        restGuessed = false;
+        startLean = pose.leanSigned;
+        startPose = pose;
+      } else if (rest !== null && ex2.direction !== "auto" && -fixedDir * (ema - rest) > (restGuessed ? 0 : minRom() * 0.35)) {
+        rest = ema;
+        restGuessed = true;
         startLean = pose.leanSigned;
         startPose = pose;
       }
@@ -4928,10 +4969,12 @@ function createFormAnalyzer(id) {
           repStart = t;
           repWorst = null;
           trails = [];
+          track = hist.slice(-4).map((h) => ({ t: h.t, d: d * (h.v - rest) }));
         }
       }
     } else if (rest !== null) {
       const exc = () => dir * (extreme2 - rest);
+      if (track.length < 900) track.push({ t, d: dir * (ema - rest) });
       if (phase === "out") {
         if (dir * (ema - extreme2) > 0) {
           extreme2 = ema;
@@ -4959,7 +5002,9 @@ function createFormAnalyzer(id) {
             extreme: Math.round(extreme2),
             outMs: Math.max(0, turnAt - repStart),
             backMs: Math.max(0, t - turnAt),
-            t
+            t,
+            // free mode: the metric is a height in the image (down = larger), lifting = upwards
+            speed: liftSpeed(track, exc(), ex2.id === "free" ? dir === -1 ? "out" : "back" : liftPhase(ex2.id))
           };
           results.push(completed);
           lastRep = completed;
@@ -5035,12 +5080,14 @@ function createFormAnalyzer(id) {
   }
   function reset() {
     ema = rest = null;
+    restGuessed = false;
     stableSince = null;
     phase = "rest";
     results.length = 0;
     lastRep = null;
     lastRepAt = -Infinity;
     trails = [];
+    track = [];
     settle = null;
     lockedDir = null;
     startPose = null;
@@ -5222,6 +5269,7 @@ function createObjectAnalyzer(minRomPct = 6) {
   let extreme2 = 0;
   let repStart = 0;
   let path = [];
+  let track = [];
   let lastPath = [];
   const reps = [];
   let reference = null;
@@ -5229,6 +5277,14 @@ function createObjectAnalyzer(minRomPct = 6) {
   let lastRepAt = -Infinity;
   const hist = [];
   const value = (p) => (axis === "y" ? p.y : p.x) * 100;
+  function inferRest(v) {
+    const vs = hist.map(value);
+    const turned = (i) => i > 1 && Math.abs(vs[i] - vs[0]) > 1 && Math.abs(v - vs[i]) >= minRomPct;
+    const hi = vs.indexOf(Math.max(...vs));
+    const lo = vs.indexOf(Math.min(...vs));
+    const last = Math.max(turned(hi) ? hi : -1, turned(lo) ? lo : -1);
+    if (last > 0) rest = vs[last];
+  }
   function resample(pts, n = 16) {
     if (pts.length < 2) return pts;
     const d = [0];
@@ -5289,8 +5345,8 @@ function createObjectAnalyzer(minRomPct = 6) {
     hist.push({ t, x: ema.x, y: ema.y });
     while (hist.length && t - hist[0].t > 4e3) hist.shift();
     if (!reps.length && phase === "rest" && hist.length > 10) {
-      const range = (k) => Math.max(...hist.map((h) => h[k])) - Math.min(...hist.map((h) => h[k]));
-      const best = range("x") > 1.3 * range("y") ? "x" : "y";
+      const range2 = (k) => Math.max(...hist.map((h) => h[k])) - Math.min(...hist.map((h) => h[k]));
+      const best = range2("x") > 1.3 * range2("y") ? "x" : "y";
       if (best !== axis) {
         axis = best;
         rest = null;
@@ -5311,6 +5367,7 @@ function createObjectAnalyzer(minRomPct = 6) {
     if (phase === "rest") {
       if (stable) rest = (bandMin + bandMax) / 2;
       else if (rest !== null && lockedDir && lockedDir * (v - rest) < 0) rest = v;
+      else if (rest === null) inferRest(v);
       if (rest !== null) {
         const d = lockedDir || Math.sign(v - rest) || 1;
         if (d * (v - rest) > minRomPct * 0.4) {
@@ -5319,10 +5376,12 @@ function createObjectAnalyzer(minRomPct = 6) {
           extreme2 = v;
           repStart = t;
           path = [raw];
+          track = hist.slice(-4).map((h) => ({ t: h.t, d: d * (value(h) - rest) }));
         }
       }
     } else if (rest !== null) {
       path.push(raw);
+      if (track.length < 900) track.push({ t, d: dir * (v - rest) });
       if (path.length > 300) path.shift();
       const exc = dir * (extreme2 - rest);
       if (phase === "out") {
@@ -5338,7 +5397,7 @@ function createObjectAnalyzer(minRomPct = 6) {
         const rom = Math.abs(extreme2 - rest);
         const durationMs = t - repStart;
         const g = grade2(rom, durationMs, path);
-        completed = { index: reps.length + 1, status: g.status, cue: g.cue, rom: Math.round(rom * 10) / 10, durationMs, t };
+        completed = { index: reps.length + 1, status: g.status, cue: g.cue, rom: Math.round(rom * 10) / 10, durationMs, t, speed: liftSpeed(track, rom, axis === "x" || dir === -1 ? "out" : "back") };
         reps.push(completed);
         lastRepAt = t;
         lastPath = path;
@@ -5379,15 +5438,584 @@ function createObjectAnalyzer(minRomPct = 6) {
     stableSince = null;
     phase = "rest";
     path = [];
+    track = [];
     hist.length = 0;
   }
   return { update, summary, resume };
+}
+
+// src/form/fatigue.ts
+var FATIGUE_MIN_REPS = 4;
+function estimateFatigue(speeds) {
+  const v = speeds.filter((s) => typeof s === "number" && Number.isFinite(s) && s > 0);
+  if (v.length < FATIGUE_MIN_REPS) return null;
+  const sorted = [...v].sort((a2, b2) => b2 - a2);
+  const best = sorted[0] > sorted[1] * 1.25 ? sorted[1] : (sorted[0] + sorted[1]) / 2;
+  const a = v[v.length - 1];
+  const b = v[v.length - 2];
+  const loss = Math.max(0, Math.min(1 - (a + b) / 2 / best, 1 - Math.max(a, b) / best + 0.1));
+  const rir = loss < 0.2 ? 4 : loss < 0.33 ? 3 : loss < 0.43 ? 2 : loss < 0.53 ? 1 : 0;
+  return { lossPct: Math.round(loss * 100), rir };
+}
+var rirText = (rir) => rir >= 4 ? "noch 4 oder mehr" : rir <= 0 ? "keine mehr" : `noch ca. ${rir}`;
+function fatigueCue(f, target, said) {
+  if (!f || f.rir >= said || f.rir >= 4) return null;
+  const words = ["", "eine", "zwei", "drei"];
+  if (f.rir <= Math.max(0, target)) return { text: f.rir > 0 ? `Satz beenden, noch etwa ${words[f.rir]} drin` : "Satz beenden", stop: true };
+  return { text: f.rir === 1 ? "Noch etwa eine drin" : `Noch etwa ${words[f.rir]} drin`, stop: false };
+}
+
+// src/form/history.ts
+var graded = (e) => e.good + e.ok + e.bad;
+var cleanPct = (e) => graded(e) ? Math.round(e.good / graded(e) * 100) : null;
+var dayOf = (iso) => {
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+function techniqueSummary(entries, item) {
+  const mine = entries.filter((e) => e.item === item && graded(e) > 0).sort((a, b) => a.at.localeCompare(b.at));
+  if (!mine.length) return null;
+  const days = /* @__PURE__ */ new Map();
+  for (const e of mine) {
+    const d = days.get(dayOf(e.at)) ?? { good: 0, ok: 0, bad: 0 };
+    days.set(dayOf(e.at), { good: d.good + e.good, ok: d.ok + e.ok, bad: d.bad + e.bad });
+  }
+  const series = [...days].map(([x, d]) => ({ x, y: cleanPct(d) }));
+  const lastPct = series[series.length - 1].y;
+  const before = series.slice(-4, -1);
+  const prevPct = before.length ? Math.round(before.reduce((s, p) => s + p.y, 0) / before.length) : null;
+  const recent = mine.slice(-5);
+  const cues = /* @__PURE__ */ new Map();
+  for (const e of recent) for (const [c, n] of Object.entries(e.cues)) cues.set(c, (cues.get(c) ?? 0) + n);
+  const top = [...cues].sort((a, b) => b[1] - a[1])[0];
+  const recentReps = recent.reduce((s, e) => s + graded(e), 0);
+  return {
+    item,
+    label: mine[mine.length - 1].label,
+    sets: mine.length,
+    reps: mine.reduce((s, e) => s + graded(e), 0),
+    lastPct,
+    prevPct,
+    delta: prevPct === null ? null : lastPct - prevPct,
+    lastAt: mine[mine.length - 1].at,
+    topCue: top ? { cue: top[0], count: top[1], share: Math.round(top[1] / recentReps * 100) } : null,
+    series
+  };
+}
+function techniqueOverview(entries) {
+  return [...new Set(entries.map((e) => e.item))].map((i) => techniqueSummary(entries, i)).filter((s) => s !== null).sort((a, b) => b.lastAt.localeCompare(a.lastAt));
+}
+
+// src/training/warmup.ts
+var WARMUP_REST_SECONDS = 60;
+var BAR_KG = 20;
+function warmupSets(ex2, workingWeight, opts = {}) {
+  if (!(workingWeight > 0) || ex2.category === "cardio") return [];
+  const bar = ex2.equipment === "barbell" || ex2.equipment === "smith";
+  const inc = ex2.increment_kg > 0 ? ex2.increment_kg : 2.5;
+  if (ex2.is_bodyweight) return opts.alreadyWarm ? [] : [{ weight_kg: 0, reps: 5 }];
+  let plan;
+  if (ex2.category === "isolation") plan = opts.alreadyWarm ? [] : [[0.5, 10]];
+  else if (opts.alreadyWarm) plan = [[0.7, 4]];
+  else if (bar && workingWeight >= 100) plan = [[0, 10], [0.4, 6], [0.6, 4], [0.75, 3], [0.88, 1]];
+  else if (bar && workingWeight >= 60) plan = [[0, 10], [0.5, 6], [0.7, 4], [0.85, 2]];
+  else if (bar && workingWeight >= 40) plan = [[0, 10], [0.75, 4]];
+  else plan = [[0.5, 8], [0.75, 4]];
+  const out = [];
+  for (const [share, reps] of plan) {
+    let w = roundToIncrement(workingWeight * share, bar ? 2.5 : inc);
+    if (bar && ex2.category !== "isolation") w = Math.max(BAR_KG, w);
+    const prev = out[out.length - 1]?.weight_kg ?? 0;
+    if (w <= prev || w > workingWeight * 0.92 || w <= 0) continue;
+    out.push({ weight_kg: w, reps });
+  }
+  return out;
+}
+
+// src/training/readiness.ts
+var ENERGY_LABELS_DE = ["Leer", "M\xFCde", "Okay", "Gut", "Top"];
+function readinessLevel(sleepHours, energy) {
+  if (sleepHours === null && energy === null) return null;
+  let points = 0;
+  if (sleepHours !== null) points += sleepHours < 5 ? 2 : sleepHours < 6 ? 1 : 0;
+  if (energy !== null) points += energy <= 1 ? 2 : energy === 2 ? 1 : energy >= 4 ? -1 : 0;
+  return points >= 3 ? "easy" : points >= 1 ? "lighter" : "normal";
+}
+function readinessReason(sleepHours, energy) {
+  const parts = [];
+  if (sleepHours !== null) parts.push(`${sleepHours < 5 ? "unter 5" : formatNumberDE(sleepHours)} h Schlaf`);
+  if (energy !== null) parts.push(`Energie: ${ENERGY_LABELS_DE[Math.max(0, Math.min(4, Math.round(energy) - 1))]}`);
+  return parts.join(", ");
+}
+var READINESS_TITLE_DE = {
+  normal: "Normal trainieren",
+  lighter: "Heute etwas leichter",
+  easy: "Heute deutlich leichter"
+};
+var READINESS_TEXT_DE = {
+  normal: "Deine normalen Vorschl\xE4ge gelten.",
+  lighter: "Rund 5 % weniger Gewicht, sonst 2 Wiederholungen weniger.",
+  easy: "Rund 10 % weniger Gewicht und pro \xDCbung ein Satz weniger."
+};
+function adjustForReadiness(s, level, cfg) {
+  if (level === null || level === "normal" || !s.last || s.kind === "deload" || s.kind === "first_time") return s;
+  const inc = cfg.increment_kg > 0 ? cfg.increment_kg : 2.5;
+  const base = Math.min(s.weight_kg, s.last.weight_kg);
+  const nSets = Math.max(1, cfg.target_sets - (level === "easy" && cfg.target_sets > 1 ? 1 : 0));
+  const lastReps = s.last.reps.map((r) => Math.max(1, Math.min(r, cfg.rep_max)));
+  const reps = Array.from({ length: nSets }, (_, i) => lastReps[i] ?? lastReps[lastReps.length - 1] ?? cfg.rep_min);
+  const target = floorToIncrement(base * (level === "easy" ? 0.9 : 0.95), inc);
+  const maxDrop = level === "easy" ? 0.2 : 0.125;
+  const lighter = base > 0 && target > 0 && target < base && (base - target) / base <= maxDrop;
+  const setsText = nSets < cfg.target_sets ? `, ${nSets} statt ${cfg.target_sets} S\xE4tze` : "";
+  if (lighter) {
+    return { ...s, kind: "hold", weight_kg: target, reps, rationale: `Heute leichter wegen deiner Tagesform: ${formatKg(target)} statt ${formatKg(s.weight_kg)}${setsText}. Beim n\xE4chsten Mal geht es normal weiter.` };
+  }
+  return { ...s, kind: "hold", weight_kg: base, reps: reps.map((r) => Math.max(1, r - 2)), rationale: `Heute leichter wegen deiner Tagesform: gleiches Gewicht, 2 Wiederholungen weniger${setsText}. Beim n\xE4chsten Mal geht es normal weiter.` };
+}
+
+// src/training/alternatives.ts
+var LOAD_INDEX = {
+  "bench-press": 100,
+  "incline-bench-press": 80,
+  "db-bench-press": 36,
+  "incline-db-press": 32,
+  "machine-chest-press": 80,
+  "smith-incline-press": 75,
+  "cable-fly": 15,
+  "pec-deck": 55,
+  "db-fly": 14,
+  deadlift: 145,
+  "barbell-row": 75,
+  "db-row": 36,
+  "lat-pulldown": 70,
+  "close-grip-pulldown": 70,
+  "seated-cable-row": 70,
+  "machine-row": 65,
+  "straight-arm-pulldown": 30,
+  shrug: 36,
+  "overhead-press": 55,
+  "db-shoulder-press": 22,
+  "machine-shoulder-press": 50,
+  "lateral-raise": 10,
+  "cable-lateral-raise": 7.5,
+  "reverse-fly": 40,
+  "face-pull": 25,
+  "barbell-curl": 35,
+  "db-curl": 14,
+  "hammer-curl": 16,
+  "cable-curl": 30,
+  "preacher-curl": 30,
+  "triceps-pushdown": 30,
+  "overhead-triceps-extension": 25,
+  "db-triceps-extension": 20,
+  "skull-crusher": 30,
+  "close-grip-bench": 82,
+  "wrist-curl": 12,
+  squat: 125,
+  "front-squat": 98,
+  "hack-squat": 110,
+  "leg-press": 200,
+  "bulgarian-split-squat": 20,
+  lunge: 20,
+  "leg-extension": 55,
+  "goblet-squat": 32,
+  "romanian-deadlift": 100,
+  "db-romanian-deadlift": 36,
+  "lying-leg-curl": 45,
+  "seated-leg-curl": 50,
+  "hip-thrust": 125,
+  "hip-abduction": 60,
+  "hip-adduction": 60,
+  "standing-calf-raise": 90,
+  "seated-calf-raise": 50,
+  "kb-swing": 20,
+  "cable-crunch": 40
+};
+function transferWeight(from, to, weight) {
+  if (to.is_bodyweight) return 0;
+  const a = LOAD_INDEX[from.id];
+  const b = LOAD_INDEX[to.id];
+  if (!a || !b || !(weight > 0)) return null;
+  const inc = to.increment_kg > 0 ? to.increment_kg : 2.5;
+  return Math.max(inc, floorToIncrement(weight * b / a * 0.85, inc));
+}
+var RELATED = { back: ["lats"], lats: ["back"], glutes: ["hamstrings"], hamstrings: ["glutes"], lower_back: ["hamstrings", "glutes"], adductors: ["quads"], traps: ["back"], forearms: ["biceps"] };
+function alternativesFor(ex2, catalog, opts = {}) {
+  const exclude = /* @__PURE__ */ new Set([ex2.id, ...opts.exclude ?? []]);
+  const known = new Set(opts.known ?? []);
+  const eq = opts.equipment?.length ? /* @__PURE__ */ new Set([...opts.equipment, "bodyweight"]) : null;
+  const pattern = FORM_FOR_EXERCISE[ex2.id];
+  return catalog.filter((c) => !exclude.has(c.id) && c.category !== "cardio" && (!eq || eq.has(c.equipment))).map((c) => {
+    const same = c.primary_muscle === ex2.primary_muscle;
+    if (!same && !RELATED[ex2.primary_muscle]?.includes(c.primary_muscle)) return { c, score: 0 };
+    let score = same ? 10 : 4;
+    if (c.category === ex2.category) score += 4;
+    if (pattern && FORM_FOR_EXERCISE[c.id] === pattern) score += 3;
+    score += c.secondary_muscles.filter((m) => ex2.secondary_muscles.includes(m)).length;
+    if (c.equipment !== ex2.equipment) score += 4;
+    if (known.has(c.id)) score += 2.5;
+    return { c, score };
+  }).filter((x) => x.score > 0).sort((a, b) => b.score - a.score || a.c.name.localeCompare(b.c.name, "de")).slice(0, opts.limit ?? 4).map((x) => x.c);
+}
+var SMALL = ["abs", "calves", "forearms", "rear_delts", "biceps", "triceps"];
+var overlaps = (a, b) => a.primary_muscle === b.primary_muscle || a.secondary_muscles.includes(b.primary_muscle) || b.secondary_muscles.includes(a.primary_muscle);
+function meantimeExercises({ busy, open, plan, inSession }) {
+  const today = open.filter((e) => e.id !== busy.id).map((e, i) => ({ e, score: (overlaps(e, busy) ? 0 : 4) + (e.equipment !== busy.equipment ? 1 : 0) - (e.category === "isolation" ? 1 : 0) - i * 0.5 })).sort((a, b) => b.score - a.score).slice(0, 3).map(({ e }) => ({ exercise: e, source: "today", fresh: !overlaps(e, busy) }));
+  const seen = /* @__PURE__ */ new Set([...inSession, busy.id]);
+  const other = [];
+  for (const p of plan) {
+    const e = p.exercise;
+    if (seen.has(e.id) || overlaps(e, busy) || open.some((o) => overlaps(o, e))) continue;
+    seen.add(e.id);
+    if (e.category === "compound" && !SMALL.includes(e.primary_muscle)) continue;
+    other.push({ p, score: (SMALL.includes(e.primary_muscle) ? 3 : 0) + (e.equipment !== busy.equipment ? 2 : 0) + (e.is_bodyweight ? 1 : 0) });
+  }
+  other.sort((a, b) => b.score - a.score);
+  return [...today, ...other.slice(0, 2).map(({ p }) => ({ exercise: p.exercise, source: "plan", day: p.day, fresh: true }))];
+}
+
+// src/training/voice.ts
+var UNITS = { null: 0, ein: 1, eins: 1, eine: 1, einen: 1, einer: 1, zwei: 2, zwo: 2, drei: 3, vier: 4, fuenf: 5, sechs: 6, sieben: 7, acht: 8, neun: 9, zehn: 10, elf: 11, zwoelf: 12, dreizehn: 13, vierzehn: 14, fuenfzehn: 15, sechzehn: 16, siebzehn: 17, achtzehn: 18, neunzehn: 19 };
+var TENS = { zwanzig: 20, dreissig: 30, vierzig: 40, fuenfzig: 50, sechzig: 60, siebzig: 70, achtzig: 80, neunzig: 90 };
+function germanNumber(word) {
+  let w = word;
+  let half = 0;
+  if (w === "einhalb" || w === "halb") return 0.5;
+  if (w === "eineinhalb" || w === "anderthalb") return 1.5;
+  if (w.endsWith("einhalb")) {
+    half = 0.5;
+    w = w.slice(0, -"einhalb".length).replace(/und$/, "");
+  }
+  const below100 = (s) => {
+    if (s in UNITS) return UNITS[s];
+    if (s in TENS) return TENS[s];
+    const m = s.match(/^(ein|zwei|zwo|drei|vier|fuenf|sechs|sieben|acht|neun)und([a-z]+)$/);
+    return m && m[2] in TENS ? TENS[m[2]] + UNITS[m[1]] : null;
+  };
+  const direct = below100(w);
+  if (direct !== null) return direct + half;
+  const h = w.match(/^(ein|zwei|zwo|drei|vier|fuenf|sechs|sieben|acht|neun)?hundert(?:und)?([a-z]*)$/);
+  if (!h) return null;
+  const rest = h[2] ? below100(h[2]) : 0;
+  return rest === null ? null : (h[1] ? UNITS[h[1]] : 1) * 100 + rest + half;
+}
+function tokenize(text) {
+  const s = text.toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss").replace(/(\d)\s*[.,]\s*(\d)/g, "$1.$2").replace(/(\d)½/g, "$1.5").replace(/[×*]/g, " x ").replace(/(\d)([a-z])/g, "$1 $2").replace(/([a-z])(\d)/g, "$1 $2").replace(/[^a-z0-9. ]/g, " ").replace(/\.(?!\d)/g, " ");
+  const raw = s.split(/\s+/).filter(Boolean).map((w) => {
+    if (/^\d+(\.\d+)?$/.test(w)) return { n: Number(w) };
+    const n = germanNumber(w);
+    return n === null ? { w } : { n };
+  });
+  const out = [];
+  for (let i = 0; i < raw.length; i++) {
+    const t = raw[i];
+    const next = raw[i + 1];
+    const after = raw[i + 2];
+    if ("n" in t && next && "w" in next && (next.w === "komma" || next.w === "punkt") && after && "n" in after) {
+      out.push({ n: Number(`${t.n}.${String(after.n).replace(".", "")}`) });
+      i += 2;
+    } else if ("n" in t && next && "n" in next && next.n === 0.5) {
+      out.push({ n: t.n + 0.5 });
+      i += 1;
+    } else out.push(t);
+  }
+  return out;
+}
+var isKg = (w) => /^(kg|kilo|kilos|kilogramm)$/.test(w);
+var isRep = (w) => /^(wdh|wiederholung|wiederholungen|wiederholt|reps?|stueck)$/.test(w);
+var isTimes = (w) => w === "x" || w === "mal";
+var isReserve = (w) => /^(rir|reserve|tank|uebrig)$/.test(w);
+function parseSpokenSet(text) {
+  const toks = tokenize(text);
+  const used = /* @__PURE__ */ new Set();
+  let weight = null;
+  let reps = null;
+  let rir = null;
+  const num2 = (i) => {
+    const t = toks[i];
+    return t && "n" in t && !used.has(i) ? t.n : null;
+  };
+  const word = (i) => {
+    const t = toks[i];
+    return t && "w" in t ? t.w : "";
+  };
+  for (let i = 0; i < toks.length && rir === null; i++) {
+    if (!isReserve(word(i))) continue;
+    const at = word(i) === "rir" && num2(i + 1) !== null ? i + 1 : [i - 1, i - 2, i - 3].find((k) => num2(k) !== null && !isKg(word(k + 1)) && !isRep(word(k + 1)));
+    if (at !== void 0 && num2(at) <= 10) {
+      rir = Math.round(num2(at));
+      used.add(at);
+    }
+  }
+  for (let i = 0; i < toks.length; i++) {
+    const n = num2(i);
+    if (n === null) continue;
+    if (weight === null && isKg(word(i + 1))) {
+      weight = n;
+      used.add(i);
+    } else if (reps === null && isRep(word(i + 1))) {
+      reps = n;
+      used.add(i);
+    }
+  }
+  for (let i = 0; i < toks.length && reps === null; i++) {
+    if (!isTimes(word(i))) continue;
+    const after = num2(i + 1);
+    const before = num2(i - 1);
+    if (after !== null && !isKg(word(i + 2))) {
+      reps = after;
+      used.add(i + 1);
+      if (weight === null && before !== null) {
+        weight = before;
+        used.add(i - 1);
+      }
+    } else if (before !== null) {
+      reps = before;
+      used.add(i - 1);
+    }
+  }
+  const free = toks.map((_, i) => i).filter((i) => num2(i) !== null);
+  if (reps === null && weight !== null && free.length) reps = num2(free[0]);
+  else if (reps === null && free.length >= 2) {
+    weight = num2(free[0]);
+    reps = num2(free[1]);
+  } else if (reps === null && free.length === 1) reps = num2(free[0]);
+  else if (weight === null && reps !== null && free.length) weight = num2(free[0]);
+  const okW = weight !== null && weight >= 0 && weight < 1e3;
+  const okR = reps !== null && reps >= 1 && reps < 1e3 && Number.isInteger(reps);
+  return { weight_kg: okW ? Math.round(weight * 100) / 100 : null, reps: okR ? reps : null, rir };
+}
+
+// src/nutrition/suggest.ts
+var B = "breakfast";
+var L = "lunch";
+var D = "dinner";
+var S = "snack";
+var IDEAS = [
+  { id: "quark-beeren", name: "Magerquark mit Beeren", meals: [B, S], items: [["magerquark", 250, 125, 500, 125], ["beeren-tk", 100, 50, 200, 50], ["honig", 0, 0, 20, 10]] },
+  { id: "skyr-hafer", name: "Skyr mit Haferflocken und Banane", meals: [B, S], items: [["skyr", 300, 150, 450, 50], ["haferflocken", 50, 0, 100, 10], ["banane", 120, 0, 120, 120]] },
+  { id: "porridge", name: "Protein-Porridge", meals: [B], items: [["haferflocken", 60, 30, 120, 10], ["milch-15", 200, 100, 300, 50], ["whey", 30, 15, 60, 15], ["heidelbeeren", 125, 0, 125, 125]] },
+  { id: "porridge-vegan", insteadOf: "porridge", name: "Veganes Protein-Porridge", meals: [B], items: [["haferflocken", 60, 30, 120, 10], ["sojadrink", 200, 100, 300, 50], ["protein-vegan", 30, 15, 60, 15], ["beeren-tk", 100, 0, 200, 50]] },
+  { id: "ruehrei-brot", name: "R\xFChrei mit Brot und Tomate", meals: [B, D], items: [["ei", 165, 110, 275, 55], ["vollkornbrot", 100, 0, 150, 50], ["tomate", 160, 80, 160, 80]] },
+  { id: "eiklar-hafer", name: "Haferflocken-Pfannkuchen mit Eiklar", meals: [B, S], items: [["haferflocken", 60, 30, 120, 10], ["eiklar", 165, 99, 330, 33], ["banane", 120, 0, 120, 120]] },
+  { id: "huettenkaese-brot", name: "H\xFCttenk\xE4se-Brot mit Gurke", meals: [B, D, S], items: [["huettenkaese", 200, 100, 400, 100], ["vollkornbrot", 100, 0, 200, 50], ["gurke", 100, 100, 200, 100]] },
+  { id: "avocado-ei", name: "Avocadobrot mit Ei", meals: [B, L], items: [["vollkornbrot", 100, 50, 150, 50], ["avocado", 70, 35, 140, 35], ["ei", 110, 55, 220, 55]] },
+  { id: "haehnchen-reis", name: "H\xE4hnchen mit Reis und Brokkoli", meals: [L, D], items: [["haehnchenbrust", 200, 100, 350, 25], ["reis", 75, 0, 150, 25], ["brokkoli", 200, 200, 300, 100], ["olivenoel", 10, 0, 20, 5]] },
+  { id: "pute-suesskartoffel", name: "Pute mit S\xFC\xDFkartoffel und Paprika", meals: [L, D], items: [["putenbrust", 200, 100, 350, 25], ["suesskartoffel", 250, 0, 500, 50], ["paprika", 150, 150, 150, 50], ["olivenoel", 10, 0, 20, 5]] },
+  { id: "lachs-kartoffeln", name: "Lachs mit Kartoffeln und Spinat", meals: [L, D], items: [["lachs", 125, 125, 250, 25], ["kartoffeln", 250, 0, 500, 50], ["spinat", 150, 150, 300, 50]] },
+  { id: "kabeljau", name: "Kabeljau mit Kartoffeln und Gem\xFCse", meals: [L, D], items: [["kabeljau", 200, 150, 350, 25], ["kartoffeln", 250, 0, 500, 50], ["gemuesemischung", 200, 200, 300, 100], ["olivenoel", 5, 0, 15, 5]] },
+  { id: "bolognese", name: "Nudeln mit magerem Hack und Tomaten", meals: [L, D], items: [["nudeln", 80, 30, 150, 10], ["rinderhack-mager", 150, 100, 300, 25], ["tomate", 160, 160, 240, 80], ["zwiebel", 35, 35, 70, 35]] },
+  { id: "thunfisch-wrap", name: "Thunfisch-Wraps", meals: [L, D], items: [["wrap", 124, 62, 186, 62], ["thunfisch-dose", 150, 75, 300, 75], ["salat", 80, 40, 80, 40], ["frischkaese-light", 40, 0, 60, 20]] },
+  { id: "steak", name: "H\xFCftsteak mit Kartoffeln und Salat", meals: [L, D], items: [["rindersteak", 200, 150, 300, 25], ["kartoffeln", 250, 0, 500, 50], ["salat", 80, 80, 160, 80], ["olivenoel", 10, 0, 20, 5]] },
+  { id: "garnelen", name: "Garnelen mit Reis und Zucchini", meals: [L, D], items: [["garnelen", 200, 150, 350, 25], ["reis", 75, 0, 150, 25], ["zucchini", 250, 125, 250, 125], ["olivenoel", 10, 0, 20, 5]] },
+  { id: "chili", name: "Chili mit magerem Hack und Bohnen", meals: [L, D], items: [["rinderhack-mager", 125, 100, 250, 25], ["kidneybohnen", 125, 125, 250, 125], ["mais", 70, 0, 140, 70], ["tomate", 160, 160, 240, 80], ["reis", 0, 0, 100, 25]] },
+  { id: "tofu-reis", name: "Tofu-Pfanne mit Reis und Gem\xFCse", meals: [L, D], items: [["tofu", 200, 100, 400, 50], ["reis", 75, 0, 150, 25], ["gemuesemischung", 200, 200, 300, 100], ["rapsoel", 5, 0, 15, 5]] },
+  { id: "seitan-nudeln", name: "Seitan mit Nudeln und Paprika", meals: [L, D], items: [["seitan", 150, 100, 300, 25], ["nudeln", 80, 0, 150, 10], ["paprika", 150, 150, 300, 150], ["olivenoel", 5, 0, 15, 5]] },
+  { id: "linsen", name: "Linsen-Bowl mit Spinat und Reis", meals: [L, D], items: [["linsen-rot", 80, 50, 150, 10], ["reis", 50, 0, 100, 25], ["spinat", 150, 150, 300, 50], ["tomate", 80, 80, 160, 80]] },
+  { id: "quinoa-feta", name: "Quinoa-Salat mit Feta und Kichererbsen", meals: [L, D], items: [["quinoa", 60, 30, 120, 10], ["feta", 50, 50, 150, 50], ["kichererbsen", 120, 0, 240, 60], ["gurke", 100, 100, 200, 100], ["tomate", 80, 80, 160, 80]] },
+  { id: "kartoffel-quark", name: "Kartoffeln mit Kr\xE4uterquark", meals: [L, D], items: [["kartoffeln", 300, 150, 600, 50], ["magerquark", 250, 125, 500, 125], ["gurke", 100, 100, 200, 100]] },
+  { id: "omelett", name: "Omelett mit Feta und Spinat", meals: [B, L, D], items: [["ei", 165, 110, 330, 55], ["feta", 50, 0, 100, 25], ["spinat", 150, 150, 300, 50]] },
+  { id: "harzer", name: "Harzer K\xE4se mit Brot und Gurke", meals: [D, S], items: [["harzer", 100, 50, 200, 50], ["vollkornbrot", 100, 0, 150, 50], ["gurke", 100, 100, 200, 100]] },
+  { id: "tofu-brot", name: "R\xE4uchertofu-Brot mit Hummus", meals: [B, D, S], items: [["vollkornbrot", 100, 50, 200, 50], ["tofu-raeuchertofu", 90, 45, 175, 45], ["hummus", 20, 0, 60, 20], ["paprika", 150, 0, 150, 150]] },
+  { id: "shake", name: "Protein-Shake", meals: [S, B], items: [["whey", 30, 15, 60, 15], ["milch-15", 200, 0, 400, 100], ["banane", 0, 0, 120, 120]] },
+  { id: "shake-vegan", insteadOf: "shake", name: "Veganer Protein-Shake", meals: [S, B], items: [["protein-vegan", 30, 15, 60, 15], ["sojadrink", 200, 0, 400, 100], ["banane", 0, 0, 120, 120]] },
+  { id: "reiswaffeln", name: "Reiswaffeln mit H\xE4hnchenaufschnitt", meals: [S], items: [["reiswaffeln", 24, 8, 64, 8], ["haehnchenaufschnitt", 60, 30, 150, 15], ["frischkaese-light", 20, 0, 60, 20]] },
+  { id: "joghurt-nuesse", name: "Griechischer Joghurt mit Mandeln", meals: [B, S], items: [["griech-joghurt", 150, 100, 300, 50], ["mandeln", 15, 0, 45, 15], ["heidelbeeren", 125, 0, 125, 125]] },
+  { id: "apfel-erdnuss", name: "Apfel mit Erdnussbutter", meals: [S], items: [["apfel", 150, 150, 150, 150], ["erdnussbutter", 15, 15, 45, 15]] },
+  { id: "edamame", name: "Edamame", meals: [S], items: [["edamame", 150, 100, 300, 50]] },
+  { id: "pudding", name: "Proteinpudding mit Obst", meals: [S], items: [["protein-pudding", 200, 200, 400, 200], ["erdbeeren", 200, 0, 200, 100]] }
+];
+var MIN_OPEN_KCAL = 80;
+function costOf(t, g) {
+  const over = Math.max(0, t.kcal - g.kcal * 1.05) / g.kcal;
+  return Math.abs(t.kcal - g.kcal) / g.kcal + 2 * over + 1.3 * Math.max(0, g.p - t.protein_g) / Math.max(20, g.p) + 0.25 * Math.max(0, t.protein_g - g.p * 1.4) / Math.max(20, g.p) + 0.35 * Math.abs(t.carbs_g - g.c) / Math.max(40, g.c) + 0.45 * Math.abs(t.fat_g - g.f) / Math.max(20, g.f);
+}
+var range = (min, max, step) => {
+  const out = [];
+  for (let v = min; v <= max + 1e-6; v += step) out.push(v);
+  return out;
+};
+function portion(parts, g) {
+  const grams = parts.map((p) => p.start);
+  const totals = (x) => sumTotals(parts.map((p, i) => nutrientsForAmount(p.food, x[i])));
+  let cost = costOf(totals(grams), g);
+  for (let round3 = 0; round3 < 6; round3++) {
+    let better = false;
+    parts.forEach((p, i) => {
+      for (const o of p.options) {
+        if (o === grams[i]) continue;
+        const next = [...grams];
+        next[i] = o;
+        const c = costOf(totals(next), g);
+        if (c < cost - 1e-6) {
+          cost = c;
+          grams[i] = o;
+          better = true;
+        }
+      }
+    });
+    if (!better) break;
+  }
+  return { grams, cost, totals: totals(grams) };
+}
+function suggestMeals({ remaining, mealsLeft, meal, profile, own = [], limit = 5 }) {
+  if (remaining.kcal < MIN_OPEN_KCAL) return [];
+  const n = Math.max(1, mealsLeft);
+  const g = {
+    kcal: remaining.kcal / n,
+    p: Math.max(0, remaining.protein_g / n),
+    c: Math.max(0, remaining.carbs_g / n),
+    f: Math.max(0, remaining.fat_g / n)
+  };
+  const allowed = (f) => foodWarnings(f, profile).length === 0;
+  const out = [];
+  for (const idea of IDEAS) {
+    if (!idea.meals.includes(meal) || out.some((o) => o.id === idea.insteadOf)) continue;
+    const parts = idea.items.map(([slug, start, min, max, step]) => ({ food: FOOD_MAP[`builtin:${slug}`], start, options: range(min, max, step) }));
+    if (parts.some((p) => !p.food || !allowed(p.food))) continue;
+    const r = portion(parts, g);
+    out.push({ id: idea.id, name: idea.name, source: "idea", items: parts.map((p, i) => ({ food: p.food, grams: r.grams[i] })).filter((x) => x.grams > 0), totals: r.totals, cost: r.cost });
+  }
+  for (const f of own) {
+    const s = f.servings[0];
+    if (!s || !(s.grams > 0) || !(f.kcal_100 > 0) || !allowed(f)) continue;
+    const r = portion([{ food: f, start: s.grams, options: [0.5, 1, 1.5, 2].map((k) => Math.round(s.grams * k)) }], g);
+    out.push({ id: f.ref, name: f.name, source: "own", items: [{ food: f, grams: r.grams[0] }], totals: r.totals, cost: r.cost - 0.1 });
+  }
+  return out.sort((a, b) => a.cost - b.cost).slice(0, limit);
+}
+function mealsLeftByHour(hour) {
+  return hour < 10 ? 4 : hour < 13 ? 3 : hour < 17 ? 2 : 1;
+}
+
+// src/nutrition/shopping.ts
+var AISLES = ["Obst & Gem\xFCse", "Fleisch & Fisch", "K\xFChlregal", "Brot", "Vorrat", "Tiefk\xFChl", "Getr\xE4nke", "Sonstiges"];
+var AISLE_OF = {
+  Gem\u00FCse: "Obst & Gem\xFCse",
+  Obst: "Obst & Gem\xFCse",
+  "Fleisch & Fisch": "Fleisch & Fisch",
+  "Wurst & Aufschnitt": "Fleisch & Fisch",
+  "Eier & Milchprodukte": "K\xFChlregal",
+  "Pflanzliches Protein": "K\xFChlregal",
+  "Brot & Backwaren": "Brot",
+  "Getreide & Beilagen": "Vorrat",
+  H\u00FClsenfr\u00FCchte: "Vorrat",
+  Fr\u00FChst\u00FCck: "Vorrat",
+  "N\xFCsse & Samen": "Vorrat",
+  "Fette & \xD6le": "Vorrat",
+  "Aufstriche & Saucen": "Vorrat",
+  "Snacks & S\xFC\xDFes": "Vorrat",
+  Supplements: "Vorrat",
+  Getr\u00E4nke: "Getr\xE4nke"
+};
+var RAW = {
+  "builtin:reis-gekocht": ["builtin:reis", 0.37],
+  "builtin:nudeln-gekocht": ["builtin:nudeln", 0.42],
+  "builtin:haehnchenbrust-gegart": ["builtin:haehnchenbrust", 1.35],
+  "builtin:ruehrei": ["builtin:ei", 0.85]
+};
+var PIECE = {
+  ei: [55, "St\xFCck", "St\xFCck"],
+  eiklar: [33, "St\xFCck", "St\xFCck"],
+  apfel: [150, "St\xFCck", "St\xFCck"],
+  banane: [120, "St\xFCck", "St\xFCck"],
+  orange: [180, "St\xFCck", "St\xFCck"],
+  kiwi: [75, "St\xFCck", "St\xFCck"],
+  tomate: [80, "St\xFCck", "St\xFCck"],
+  gurke: [400, "St\xFCck", "St\xFCck"],
+  paprika: [150, "St\xFCck", "St\xFCck"],
+  zucchini: [250, "St\xFCck", "St\xFCck"],
+  zwiebel: [70, "St\xFCck", "St\xFCck"],
+  avocado: [140, "St\xFCck", "St\xFCck"],
+  suesskartoffel: [250, "St\xFCck", "St\xFCck"],
+  wrap: [62, "St\xFCck", "St\xFCck"],
+  broetchen: [60, "St\xFCck", "St\xFCck"],
+  vollkornbroetchen: [75, "St\xFCck", "St\xFCck"],
+  "thunfisch-dose": [150, "Dose", "Dosen"],
+  kidneybohnen: [250, "Dose", "Dosen"],
+  kichererbsen: [240, "Dose", "Dosen"]
+};
+var LIQUID = /milch|drink|saft|schorle|öl$|kefir/i;
+function shoppingAmount(item) {
+  if (item.grams === null) return "";
+  const piece = item.ref?.startsWith("builtin:") ? PIECE[item.ref.slice(8)] : void 0;
+  if (piece) {
+    const n = Math.max(1, Math.ceil(item.grams / piece[0] - 0.05));
+    return `${n} ${n === 1 ? piece[1] : piece[2]}`;
+  }
+  const [small, big] = LIQUID.test(item.name) ? ["ml", "l"] : ["g", "kg"];
+  const g = Math.max(5, item.grams < 100 ? Math.ceil(item.grams / 5) * 5 : Math.ceil(item.grams / 10) * 10);
+  return g >= 1e3 ? `${formatNumberDE(g / 1e3, 2)} ${big}` : `${formatNumberDE(g, 0)} ${small}`;
+}
+function portionAmount(food, grams) {
+  const piece = food.ref.startsWith("builtin:") ? PIECE[food.ref.slice(8)] : void 0;
+  if (piece) {
+    const halves = grams / piece[0] * 2;
+    if (halves >= 1 && Math.abs(halves - Math.round(halves)) < 0.06) {
+      const n = Math.round(halves) / 2;
+      return `${n === 0.5 ? "\xBD" : formatNumberDE(n)} ${n <= 1 ? piece[1] : piece[2]}`;
+    }
+  }
+  return `${formatNumberDE(grams, 0)} ${LIQUID.test(food.name) ? "ml" : "g"}`;
+}
+var cleanName = (name) => name.replace(/\s*\((roh|gekocht|gegart|zubereitet|abgetropft|Dose, abgetropft|Durchschnitt)[^)]*\)/gi, "").trim();
+function mergeShopping(list, add, newId) {
+  const out = list.map((i) => ({ ...i }));
+  for (const a of add) {
+    const raw = a.ref ? RAW[a.ref] : void 0;
+    const base = FOOD_MAP[raw ? raw[0] : a.ref ?? ""];
+    const ref = base?.ref ?? a.ref;
+    const grams = a.grams === null ? null : a.grams * (raw ? raw[1] : 1);
+    const name = base ? cleanName(base.name) : `${a.name.trim()}${a.brand ? ` (${a.brand})` : ""}`;
+    if (!name) continue;
+    const same = out.find((i) => ref ? i.ref === ref : !i.ref && i.name.toLowerCase() === name.toLowerCase());
+    if (same) {
+      same.grams = same.checked || same.grams === null ? grams : same.grams + (grams ?? 0);
+      same.checked = false;
+      continue;
+    }
+    const category = base?.category ?? a.category ?? "";
+    const aisle = /\(TK\)/.test(base?.name ?? a.name) ? "Tiefk\xFChl" : AISLE_OF[category] ?? "Sonstiges";
+    out.push({ id: newId(), name, grams, aisle, ref, checked: false });
+  }
+  return out;
+}
+function shoppingGroups(list) {
+  return AISLES.map((aisle) => ({
+    aisle,
+    items: list.filter((i) => AISLES.includes(i.aisle) ? i.aisle === aisle : aisle === "Sonstiges").sort((a, b) => Number(a.checked) - Number(b.checked) || a.name.localeCompare(b.name, "de"))
+  })).filter((g) => g.items.length);
+}
+function shoppingText(list) {
+  return shoppingGroups(list.filter((i) => !i.checked)).map((g) => `${g.aisle}
+${g.items.map((i) => `\u2022 ${[shoppingAmount(i), i.name].filter(Boolean).join(" ")}`).join("\n")}`).join("\n\n");
+}
+var SKIP = /* @__PURE__ */ new Set(["Gerichte"]);
+var SKIP_REF = /* @__PURE__ */ new Set(["builtin:kaffee", "builtin:latte", "builtin:pommes"]);
+function weekFromMeals(meals, today, expand) {
+  const from = addDays(today, -7);
+  const out = [];
+  for (const m of meals) {
+    if (m.deleted || m.date <= from || m.date > today || !(m.amount_g > 0)) continue;
+    const parts = expand(m.food_ref, Number(m.amount_g));
+    if (parts) {
+      out.push(...parts);
+      continue;
+    }
+    if (m.food_ref.startsWith("quick:") || m.source === "ai" || SKIP_REF.has(m.food_ref)) continue;
+    const food = FOOD_MAP[m.food_ref];
+    if (food && SKIP.has(food.category ?? "")) continue;
+    out.push({ ref: m.food_ref, name: m.name, brand: m.brand, category: food?.category, grams: Number(m.amount_g) });
+  }
+  return out;
 }
 export {
   ACTIVITIES,
   ACTIVITY_FACTORS,
   ACTIVITY_LABELS_DE,
   ACTIVITY_MAP,
+  AISLES,
   ALLERGEN_LABELS_DE,
   BADGES,
   BADGE_MAP,
@@ -5398,9 +6026,11 @@ export {
   DEFAULT_REMINDER_SETTINGS,
   EMPTY_TOTALS,
   EMS_MET,
+  ENERGY_LABELS_DE,
   EQUIPMENT_LABELS_DE,
   EXERCISES,
   EXERCISE_MAP,
+  FATIGUE_MIN_REPS,
   FOODS,
   FOOD_MAP,
   FORM_EXERCISES,
@@ -5417,6 +6047,7 @@ export {
   MEAL_ORDER,
   MEAL_PHOTO_SCHEMA,
   MEAL_PHOTO_SYSTEM,
+  MIN_OPEN_KCAL,
   MIN_VISIBILITY,
   MUSCLE_GROUP_BUCKETS,
   MUSCLE_LABELS_DE,
@@ -5428,6 +6059,8 @@ export {
   PERIOD_DAYS,
   POSE_INDEX,
   PoseCtx,
+  READINESS_TEXT_DE,
+  READINESS_TITLE_DE,
   REPORT_SCHEMA,
   SKELETON,
   STATUS_DURATION_LABELS,
@@ -5438,6 +6071,7 @@ export {
   STATUS_PRESETS,
   STREAK_LABELS_DE,
   STREAK_MILESTONES,
+  WARMUP_REST_SECONDS,
   WEEKDAY_LONG_DE,
   WEEKDAY_SHORT_DE,
   WEEKLY_REPORT_PROMPT,
@@ -5447,11 +6081,13 @@ export {
   activityLabel,
   adaptiveCalorieAdjustment,
   addDays,
+  adjustForReadiness,
   ageFromBirthYear,
   aiBodyFat,
   aiCoachReply,
   aiMealPhoto,
   aiWeeklyReportSections,
+  alternativesFor,
   answerOffline,
   bestStreaksFrom,
   bmi,
@@ -5468,6 +6104,7 @@ export {
   cardioMet,
   cardioSummary,
   catalogMet,
+  cleanPct,
   cleanStatusText,
   completedSessions,
   computeAllStreaks,
@@ -5492,8 +6129,10 @@ export {
   emptyActivity,
   endOfWeek,
   estimate1RM,
+  estimateFatigue,
   exerciseHistory,
   exerciseName,
+  fatigueCue,
   fetchOffProduct,
   firstDataDate,
   floorToIncrement,
@@ -5512,6 +6151,7 @@ export {
   geminiValidateKey,
   generateDemoData,
   generatePlanTemplate,
+  germanNumber,
   hasLevels,
   isBetween,
   isCaloriesOnTarget,
@@ -5532,10 +6172,15 @@ export {
   latestNavyBodyFat,
   levelFromXp,
   levelLabel,
+  liftPhase,
+  liftSpeed,
   linearSlope,
   looksLikeGeminiKey,
   mealsByDate,
+  mealsLeftByHour,
+  meantimeExercises,
   mergeRemoteRows,
+  mergeShopping,
   mifflinStJeor,
   minutesToTime,
   mostTrainedExercises,
@@ -5550,16 +6195,21 @@ export {
   openTasks,
   parseISODate,
   parseOffProduct,
+  parseSpokenSet,
   periodRange,
   planRemindersForDay,
+  portionAmount,
   progressReps,
   proteinIdea,
   rateLimitInfo,
+  readinessLevel,
+  readinessReason,
   recipeNutrients,
   remainingForDay,
   renderWeeklyReportText,
   repsAtWeight,
   resolveExercise,
+  rirText,
   roundToIncrement,
   sanitizeBodyFat,
   sanitizeMealItems,
@@ -5574,6 +6224,9 @@ export {
   sessionPerformanceE1RM,
   setVolume,
   setsPerMuscle,
+  shoppingAmount,
+  shoppingGroups,
+  shoppingText,
   shouldApplyRemote,
   smoothedTrend,
   speedKmh,
@@ -5583,6 +6236,7 @@ export {
   stepsByDate,
   strengthChange,
   stripLocalFields,
+  suggestMeals,
   suggestProgression,
   suggestStepTarget,
   suggestedWeekdays,
@@ -5590,12 +6244,15 @@ export {
   summarizeGamification,
   summarizeSession,
   syncAll,
+  techniqueOverview,
+  techniqueSummary,
   timeToMinutes,
   toGeminiSchema,
   toGray,
   toISODate,
   todayISO,
   trainedDates,
+  transferWeight,
   validateNutrients,
   vdist,
   vecAngle,
@@ -5603,6 +6260,8 @@ export {
   vmid,
   volumeSeries,
   vsub,
+  warmupSets,
+  weekFromMeals,
   weekdayIndex,
   weeklyChallenges,
   weeklyQuota,

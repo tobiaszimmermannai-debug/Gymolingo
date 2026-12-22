@@ -3,13 +3,16 @@ import { Pressable, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import {
+  adjustForReadiness,
   formatDuration,
   formatKg,
   formatNumberDE,
   MUSCLE_LABELS_DE,
   sessionDurationSec,
+  warmupSets,
   type ExerciseDef,
   type ProgressionSuggestion,
+  type ReadinessLevel,
   type WorkoutSet,
 } from '@gymolingo/core';
 import { Screen, Row } from '@/ui/Screen';
@@ -23,8 +26,10 @@ import { useDB } from '@/data/store';
 import { useExerciseLookup, useRows } from '@/data/hooks';
 import {
   addSet,
+  applySuggestion,
   discardWorkout,
   finishWorkout,
+  insertWarmups,
   pauseWorkout,
   removeExerciseFromSession,
   removeSet,
@@ -35,6 +40,10 @@ import {
 } from '@/data/actions';
 import { confirm } from '@/lib/dialog';
 import { haptic } from '@/lib/haptics';
+import { useReadiness } from '@/features/workout/readiness';
+import { ReadinessCard } from '@/features/workout/ReadinessCard';
+import { VoiceSheet } from '@/features/workout/VoiceSheet';
+import { BusySheet } from '@/features/workout/BusySheet';
 import { lastPerformedSets } from '@gymolingo/core';
 
 const SET_TYPES: WorkoutSet['set_type'][] = ['working', 'warmup', 'drop', 'failure'];
@@ -47,6 +56,7 @@ export default function ActiveWorkout() {
   const allSessions = useRows('workout_sessions');
   const planExercises = useRows('plan_exercises');
   const lookup = useExerciseLookup();
+  const readiness = useReadiness();
   const [now, setNow] = useState(Date.now());
   const [rest, setRest] = useState<{ until: number; total: number } | null>(null);
 
@@ -117,6 +127,41 @@ export default function ActiveWorkout() {
     }
   };
 
+  const configOf = (exerciseId: string, exSets: WorkoutSet[]): Parameters<typeof suggestionFor>[0] | null => {
+    const ex = lookup(exerciseId);
+    if (!ex) return null;
+    const pe = session.plan_day_id ? planExercises.find((p) => p.plan_day_id === session.plan_day_id && p.exercise_id === exerciseId) : undefined;
+    return {
+      exercise: ex,
+      target_sets: pe?.target_sets ?? Math.max(1, exSets.filter((s) => s.set_type !== 'warmup').length),
+      rep_min: pe?.rep_min ?? ex.default_rep_min,
+      rep_max: pe?.rep_max ?? ex.default_rep_max,
+      target_rir: pe?.target_rir ?? 2,
+      rest_seconds: pe?.rest_seconds ?? 120,
+      increment_kg: pe?.increment_kg ?? ex.increment_kg,
+    };
+  };
+
+  /** the muscles already worked in an exercise further up: a short warm-up is enough */
+  const alreadyWarm = (index: number) => {
+    const ex = lookup(groups[index][0]);
+    if (!ex) return false;
+    return groups.slice(0, index).some(([id]) => {
+      const before = lookup(id);
+      return !!before && before.category === 'compound' && (before.primary_muscle === ex.primary_muscle || before.secondary_muscles.includes(ex.primary_muscle));
+    });
+  };
+
+  const applyReadinessToAll = () => {
+    for (const [exerciseId, exSets] of groups) {
+      const cfg = configOf(exerciseId, exSets);
+      if (!cfg) continue;
+      const s = adjustForReadiness(suggestionFor(cfg, session.id), readiness.active, cfg);
+      if (s.kind !== 'first_time') applySuggestion(exSets, s, readiness.active === 'easy');
+    }
+    haptic('success');
+  };
+
   return (
     <Screen
       testID="active-workout"
@@ -154,34 +199,23 @@ export default function ActiveWorkout() {
         </Card>
       )}
 
-      {groups.map(([exerciseId, exSets]) => {
-        const ex = lookup(exerciseId);
-        const pe = session.plan_day_id ? planExercises.find((p) => p.plan_day_id === session.plan_day_id && p.exercise_id === exerciseId) : undefined;
-        return (
-          <ExerciseBlock
-            key={exerciseId}
-            sessionId={session.id}
-            exercise={ex}
-            exerciseId={exerciseId}
-            sets={exSets}
-            lastSets={lastPerformedSets(exerciseId, allSessions, allSets, session.id)}
-            config={
-              ex
-                ? {
-                    exercise: ex,
-                    target_sets: pe?.target_sets ?? Math.max(1, exSets.filter((s) => s.set_type !== 'warmup').length),
-                    rep_min: pe?.rep_min ?? ex.default_rep_min,
-                    rep_max: pe?.rep_max ?? ex.default_rep_max,
-                    target_rir: pe?.target_rir ?? 2,
-                    rest_seconds: pe?.rest_seconds ?? 120,
-                    increment_kg: pe?.increment_kg ?? ex.increment_kg,
-                  }
-                : null
-            }
-            onComplete={onComplete}
-          />
-        );
-      })}
+      <ReadinessCard onApplyAll={applyReadinessToAll} />
+
+      {groups.map(([exerciseId, exSets], i) => (
+        <ExerciseBlock
+          key={exerciseId}
+          sessionId={session.id}
+          exercise={lookup(exerciseId)}
+          exerciseId={exerciseId}
+          sets={exSets}
+          groups={groups}
+          lastSets={lastPerformedSets(exerciseId, allSessions, allSets, session.id)}
+          config={configOf(exerciseId, exSets)}
+          readiness={readiness.active}
+          alreadyWarm={alreadyWarm(i)}
+          onComplete={onComplete}
+        />
+      ))}
 
       <Button testID="add-exercise" title="Übung hinzufügen" variant="secondary" icon="add" onPress={() => router.push(`/exercises?mode=session&id=${session.id}`)} />
       <Button
@@ -203,29 +237,50 @@ function ExerciseBlock({
   exercise,
   exerciseId,
   sets,
+  groups,
   lastSets,
   config,
+  readiness,
+  alreadyWarm,
   onComplete,
 }: {
   sessionId: string;
   exercise: ExerciseDef | undefined;
   exerciseId: string;
   sets: WorkoutSet[];
+  groups: [string, WorkoutSet[]][];
   lastSets: WorkoutSet[];
   config: Parameters<typeof suggestionFor>[0] | null;
+  readiness: ReadinessLevel | null;
+  alreadyWarm: boolean;
   onComplete: (s: WorkoutSet) => void;
 }) {
   const [showWhy, setShowWhy] = useState(false);
-  const suggestion: ProgressionSuggestion | null = useMemo(() => (config ? suggestionFor(config, sessionId) : null), [config?.exercise.id, sessionId, config?.rep_min, config?.rep_max]);
+  const [sheet, setSheet] = useState<null | 'voice' | 'busy'>(null);
+  const base: ProgressionSuggestion | null = useMemo(() => (config ? suggestionFor(config, sessionId) : null), [config?.exercise.id, sessionId, config?.rep_min, config?.rep_max]);
+  const suggestion = base && config ? adjustForReadiness(base, readiness, config) : base;
+  const adjusted = suggestion !== base;
   const working = sets.filter((s) => s.set_type !== 'warmup');
   const lastWorking = lastSets.filter((s) => s.set_type !== 'warmup');
+  const nextSet = sets.find((s) => !s.completed) ?? null;
+  const labelOf = (s: WorkoutSet) => (s.set_type === 'warmup' ? 'Aufwärmsatz' : `Satz ${working.indexOf(s) + 1}`);
 
-  const applySuggestion = () => {
+  // only before the first working set and when nothing is planned for warming up yet
+  const firstOpen = working.find((s) => !s.completed);
+  const warmups = exercise && firstOpen && !working.some((s) => s.completed) && !sets.some((s) => s.set_type === 'warmup') ? warmupSets(exercise, firstOpen.weight_kg, { alreadyWarm }) : [];
+
+  /** one more warm-up set in front of the working sets */
+  const addWarmup = () => {
+    const last = sets.filter((s) => s.set_type === 'warmup').pop();
+    const goal = firstOpen?.weight_kg ?? working[0]?.weight_kg ?? 0;
+    const plan = exercise ? warmupSets(exercise, goal) : [];
+    const next = plan.find((w) => w.weight_kg > (last?.weight_kg ?? -1)) ?? { weight_kg: last?.weight_kg ?? 0, reps: last?.reps ?? 8 };
+    insertWarmups(sessionId, exerciseId, [next]);
+  };
+
+  const applyIt = () => {
     if (!suggestion) return;
-    working.forEach((s, i) => {
-      if (s.completed) return;
-      updateSet(s.id, { weight_kg: suggestion.weight_kg, reps: suggestion.reps[i] ?? suggestion.reps[suggestion.reps.length - 1] });
-    });
+    applySuggestion(sets, suggestion, adjusted && readiness === 'easy');
     haptic('light');
   };
 
@@ -241,6 +296,7 @@ function ExerciseBlock({
             </Text>
           )}
         </View>
+        <IconButton icon="mic-outline" size={32} color={colors.accent} background="transparent" accessibilityLabel="Satz per Sprache eintragen" testID={`voice-${exerciseId}`} onPress={() => setSheet('voice')} />
         <IconButton
           icon="scan"
           size={32}
@@ -265,14 +321,14 @@ function ExerciseBlock({
       {suggestion && (
         <Pressable onPress={() => setShowWhy((v) => !v)} style={{ marginTop: spacing.sm, backgroundColor: colors.accentSofter, borderRadius: radius.md, padding: spacing.sm, borderWidth: 1, borderColor: 'rgba(46,111,242,0.25)' }} accessibilityRole="button" accessibilityLabel="Begründung anzeigen">
           <Row>
-            <Ionicons name="trending-up" size={16} color={colors.accent} />
+            <Ionicons name={adjusted ? 'moon-outline' : 'trending-up'} size={16} color={adjusted ? colors.warning : colors.accent} />
             <Text variant="smallMedium" style={{ flex: 1 }} testID={`suggestion-${exerciseId}`}>
               {suggestion.kind === 'first_time'
                 ? 'Erstes Mal: Arbeitsgewicht finden'
-                : `Ziel: ${formatKg(suggestion.weight_kg)} × ${suggestion.reps.join('/')}`}
+                : `${adjusted ? 'Heute' : 'Ziel'}: ${formatKg(suggestion.weight_kg)} × ${suggestion.reps.join('/')}`}
             </Text>
             {suggestion.kind !== 'first_time' && (
-              <Pressable testID={`apply-suggestion-${exerciseId}`} onPress={applySuggestion} hitSlop={8} accessibilityRole="button" accessibilityLabel="Vorschlag übernehmen">
+              <Pressable testID={`apply-suggestion-${exerciseId}`} onPress={applyIt} hitSlop={8} accessibilityRole="button" accessibilityLabel="Vorschlag übernehmen">
                 <Text variant="smallMedium" tone="accent">
                   Übernehmen
                 </Text>
@@ -286,6 +342,29 @@ function ExerciseBlock({
           )}
           {suggestion.plateau && suggestion.kind !== 'deload' && <Badge label="Plateau erkannt" tone="warning" />}
         </Pressable>
+      )}
+
+      {warmups.length > 0 && (
+        <Row style={{ marginTop: spacing.sm, paddingHorizontal: spacing.sm }}>
+          <Ionicons name="flame-outline" size={16} color={colors.textSecondary} />
+          <Text variant="small" tone="secondary" style={{ flex: 1 }} testID={`warmup-${exerciseId}`}>
+            Aufwärmen: {warmups.map((w) => `${w.weight_kg ? `${formatNumberDE(w.weight_kg, 2)} kg` : 'ohne Gewicht'} × ${w.reps}`).join(', ')}
+          </Text>
+          <Pressable
+            testID={`apply-warmup-${exerciseId}`}
+            onPress={() => {
+              insertWarmups(sessionId, exerciseId, warmups);
+              haptic('light');
+            }}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Aufwärmsätze einfügen"
+          >
+            <Text variant="smallMedium" tone="accent">
+              Einfügen
+            </Text>
+          </Pressable>
+        </Row>
       )}
 
       <Row style={{ marginTop: spacing.md, paddingHorizontal: 4 }}>
@@ -311,10 +390,25 @@ function ExerciseBlock({
         const prev = s.set_type === 'warmup' ? lastSets.filter((x) => x.set_type === 'warmup')[sets.filter((x) => x.set_type === 'warmup').indexOf(s)] : lastWorking[wIndex];
         return <SetRow key={s.id} set={s} label={s.set_type === 'working' ? String(wIndex + 1) : SET_TYPE_LABEL[s.set_type]} prev={prev} onComplete={() => onComplete(s)} />;
       })}
-      <Row style={{ marginTop: spacing.sm }}>
+      <Row style={{ marginTop: spacing.sm }} gap={6}>
         <Button testID={`add-set-${exerciseId}`} title="Satz" icon="add" size="sm" variant="secondary" onPress={() => addSet(sessionId, exerciseId)} style={{ flex: 1 }} />
-        <Button title="Aufwärmsatz" icon="add" size="sm" variant="ghost" onPress={() => addSet(sessionId, exerciseId, 'warmup')} style={{ flex: 1 }} />
+        <Button testID={`add-warmup-${exerciseId}`} title="Aufwärmen" icon="add" size="sm" variant="secondary" onPress={() => addWarmup()} style={{ flex: 1.35 }} />
+        <Button testID={`busy-${exerciseId}`} title="Besetzt" size="sm" variant="secondary" disabled={!exercise || !nextSet} onPress={() => setSheet('busy')} style={{ flex: 1 }} />
       </Row>
+
+      <VoiceSheet
+        visible={sheet === 'voice'}
+        onClose={() => setSheet(null)}
+        exerciseName={exercise?.name ?? 'Satz eintragen'}
+        setLabel={nextSet ? labelOf(nextSet) : `Satz ${working.length + 1} (zusätzlich)`}
+        defaultWeight={nextSet?.weight_kg || working.filter((s) => s.completed).pop()?.weight_kg || 0}
+        onSave={(v) => {
+          const target = nextSet ?? addSet(sessionId, exerciseId);
+          updateSet(target.id, { weight_kg: v.weight_kg, reps: v.reps, ...(v.rir !== null ? { rir: v.rir } : {}) });
+          onComplete({ ...target, weight_kg: v.weight_kg, reps: v.reps });
+        }}
+      />
+      {exercise && <BusySheet visible={sheet === 'busy'} onClose={() => setSheet(null)} sessionId={sessionId} exercise={exercise} groups={groups} />}
     </Card>
   );
 }
