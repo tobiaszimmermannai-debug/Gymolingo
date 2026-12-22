@@ -6,7 +6,7 @@
 import { create } from 'zustand';
 import { AppState, Platform } from 'react-native';
 import { randomUUID } from 'expo-crypto';
-import type { BaseRow, ShoppingItem, TechniqueEntry } from '@gymolingo/core';
+import type { BaseRow, FridgeDish, ShoppingItem, StockItem, TechniqueEntry } from '@gymolingo/core';
 import { kv } from './kv';
 import { SINGLETON_TABLES, TABLES, type TableName, type TableTypes } from './tables';
 
@@ -71,6 +71,9 @@ export interface DBState {
     readinessOff?: string;
     /** shopping list (this device only) */
     shopping?: ShoppingItem[];
+    /** foods recognised on the last fridge photo with their dishes, and what is always at home (this device only) */
+    fridge?: { day: string; stock: StockItem[]; dishes: FridgeDish[] } | null;
+    pantry?: string[];
     /** technique per finished set (camera), newest last, capped */
     technique?: TechniqueEntry[];
   };

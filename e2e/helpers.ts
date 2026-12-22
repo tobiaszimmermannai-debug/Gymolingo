@@ -39,9 +39,31 @@ export function jpegSize(buf: Buffer): { width: number; height: number } {
 
 /** flash503 / all503: Google's "high demand" overload for Flash only / for every model */
 type Mode = 'ok' | 'daily429' | 'flash503' | 'all503';
+/** what "Google" sees in the fridge; without photos: one more dish */
+function fridgeAnswer(photos: boolean): object {
+  const dish = (name: string, ingredients: Record<string, number>, steps: string, meals = ['lunch', 'dinner']) => ({ name, meals, steps, ingredients: Object.entries(ingredients).map(([key, grams]) => ({ key, grams })) });
+  if (!photos) return { dishes: [dish('Skyr-Dip mit Paprika', { skyr: 250, paprika: 150 }, 'Skyr würzen und Paprika dazu dippen.')], note: '' };
+  return {
+    foods: [
+      { key: 'haehnchenbrust', name: 'Hähnchenbrust', grams: 400 },
+      { key: 'paprika', name: 'Paprika', grams: 300 },
+      { key: 'skyr', name: 'Skyr', grams: 450 },
+      { key: 'ei', name: 'Eier', grams: 330 },
+      { key: 'zucchini', name: 'Zucchini', grams: 250 },
+      { key: 'ajvar', name: 'Ajvar', grams: 180, kcal_100: 85, protein_100: 1.5, carbs_100: 8, fat_100: 5, diet: 'vegan', allergens: [] },
+    ],
+    dishes: [
+      dish('Hähnchenpfanne mit Ajvar-Reis', { haehnchenbrust: 180, paprika: 150, ajvar: 40, reis: 70, olivenoel: 5 }, 'Hähnchen und Paprika scharf anbraten. Ajvar einrühren und mit dem Reis servieren.'),
+      dish('Zucchini-Omelett', { ei: 165, zucchini: 250, olivenoel: 5 }, 'Zucchini anbraten, verquirlte Eier dazugeben und stocken lassen.', ['breakfast', 'dinner']),
+      dish('Nudeln mit Hähnchen und Zucchini', { nudeln: 80, haehnchenbrust: 150, zucchini: 125, olivenoel: 10 }, 'Nudeln kochen. Hähnchen und Zucchini braten und alles vermengen.'),
+      dish('Lachs mit Reis', { lachs: 125, reis: 75 }, 'Lachs braten.'),
+    ],
+    note: '',
+  };
+}
 /** Simulates the Gemini REST API (key validation + generateContent) for a page. */
 export async function mockGemini(page: Page) {
-  const state = { mode: 'ok' as Mode, calls: [] as { url: string; key: string | undefined; body: any }[] };
+  const state = { fridge: fridgeAnswer, mode: 'ok' as Mode, calls: [] as { url: string; key: string | undefined; body: any }[] };
   const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
   await page.route('https://generativelanguage.googleapis.com/**', async (route) => {
     const req = route.request();
@@ -61,6 +83,7 @@ export async function mockGemini(page: Page) {
     let text = 'KI-Antwort: Heute steht Oberkörper A an.';
     if (props.body_fat_pct) text = JSON.stringify({ usable: true, body_fat_pct: 17.2, range_low: 15, range_high: 19.5, confidence: 'medium', cues: 'Leichte Bauchdefinition sichtbar.', photo_tips: 'Gleiches Licht und Abstand.' });
     if (props.items) text = JSON.stringify({ items: [{ name: 'Spaghetti Bolognese', grams: 350, kcal: 520, protein_g: 24, carbs_g: 68, fat_g: 16, confidence: 'medium' }], note: 'Portion geschätzt.' });
+    if (props.dishes) text = JSON.stringify(state.fridge(!!props.foods));
     if (props.sections) text = JSON.stringify({ sections: Array.from({ length: 7 }, (_, i) => ({ heading: `${i + 1}. KI-Abschnitt`, body: 'Text' })) });
     await route.fulfill({ status: 200, headers: cors, json: { candidates: [{ content: { parts: [{ text }] }, finishReason: 'STOP' }], modelVersion: 'mock' } });
   });

@@ -141,7 +141,7 @@ export function recentFoods(entries: MealEntry[], limit = 12): { ref: string; na
   const seen = new Set<string>();
   const out: { ref: string; name: string; brand: string | null; lastAmount: number; lastServing: string | null; kcal100: number }[] = [];
   for (const e of [...entries].sort((a, b) => b.logged_at.localeCompare(a.logged_at))) {
-    if (e.deleted || seen.has(e.food_ref) || e.food_ref.startsWith('quick:')) continue;
+    if (e.deleted || seen.has(e.food_ref) || e.food_ref.startsWith('quick:') || e.food_ref.startsWith('ai:')) continue; // nothing to open again
     seen.add(e.food_ref);
     out.push({ ref: e.food_ref, name: e.name, brand: e.brand, lastAmount: Number(e.amount_g), lastServing: e.serving_label, kcal100: e.amount_g ? Math.round((Number(e.kcal) / Number(e.amount_g)) * 100) : 0 });
     if (out.length >= limit) break;

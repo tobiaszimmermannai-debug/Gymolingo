@@ -3,7 +3,9 @@
  * prompts, JSON schemas, request building and sanitising – shared by the app and the edge functions.
  * All numbers come from the deterministic core; the model only interprets or estimates.
  */
-import type { AthleteProfile } from '../types';
+import type { AthleteProfile, FoodItem, MealType } from '../types';
+import { ALLERGEN_LABELS_DE, FOODS } from '../nutrition/foods';
+import { sanitizeFridge, stockKey, type FridgeResult, type StockItem } from '../nutrition/fridge';
 import { buildCoachUserMessage, COACH_SYSTEM_PROMPT, WEEKLY_REPORT_PROMPT, type CoachContext } from '../coach/context';
 import { GEMINI_FALLBACK_MODELS, GEMINI_TEXT_MODEL, GEMINI_VISION_MODEL, geminiGuarded, type GeminiBlockStore, type GeminiConfig, type GeminiPart, type GeminiTurn } from './gemini';
 
@@ -56,6 +58,79 @@ export const MEAL_PHOTO_SYSTEM = `Du schätzt Lebensmittel und Nährwerte auf Fo
 - confidence: "low" bei verdeckten Zutaten/unklaren Mengen, "medium" im Normalfall, "high" nur bei eindeutig erkennbaren, portionierten Lebensmitteln.
 - Berücksichtige typisches Bratfett/Soßen, wenn sichtbar, und erwähne Unsicherheiten kurz in "note" (Deutsch, 1–2 Sätze).
 - Wenn kein Essen erkennbar ist: leere items-Liste und Erklärung in "note".`;
+
+const FRIDGE_DISHES = {
+  type: 'array',
+  items: {
+    type: 'object',
+    properties: {
+      name: { type: 'string' },
+      meals: { type: 'array', items: { type: 'string', enum: ['breakfast', 'lunch', 'dinner', 'snack'] } },
+      ingredients: {
+        type: 'array',
+        items: { type: 'object', properties: { key: { type: 'string' }, grams: { type: 'number' } }, required: ['key', 'grams'], additionalProperties: false },
+      },
+      steps: { type: 'string' },
+    },
+    required: ['name', 'meals', 'ingredients', 'steps'],
+    additionalProperties: false,
+  },
+};
+
+/** photos: foods and dishes */
+export const FRIDGE_SCHEMA = {
+  type: 'object',
+  properties: {
+    foods: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          key: { type: 'string' },
+          name: { type: 'string' },
+          grams: { type: 'number' },
+          kcal_100: { type: 'number' },
+          protein_100: { type: 'number' },
+          carbs_100: { type: 'number' },
+          fat_100: { type: 'number' },
+          diet: { type: 'string', enum: ['vegan', 'vegetarian', 'fish', 'meat'] },
+          allergens: { type: 'array', items: { type: 'string', enum: Object.keys(ALLERGEN_LABELS_DE) } },
+        },
+        required: ['key', 'name', 'grams'],
+        additionalProperties: false,
+      },
+    },
+    dishes: FRIDGE_DISHES,
+    note: { type: 'string' },
+  },
+  required: ['foods', 'dishes', 'note'],
+  additionalProperties: false,
+};
+
+/** other ideas for foods that are already known */
+export const FRIDGE_DISHES_SCHEMA = { type: 'object', properties: { dishes: FRIDGE_DISHES, note: { type: 'string' } }, required: ['dishes', 'note'], additionalProperties: false };
+
+const FRIDGE_SYSTEM = `Du hilfst in einer deutschen Fitness-App beim Kochen mit dem, was zu Hause da ist.
+
+Lebensmittel (foods), nur wenn Fotos dabei sind:
+- Nenne nur Lebensmittel, die du auf den Fotos wirklich erkennst (Form, Verpackung, Aufschrift). Rate nicht, was in undurchsichtigen Dosen ist.
+- key: Schlüssel aus der Liste unten, wenn das Lebensmittel dort steht. Nur wenn es fehlt: eigener kurzer Schlüssel plus Nährwerte pro 100 g (kcal_100, protein_100, carbs_100, fat_100), diet und allergens.
+- name: deutsche Bezeichnung ohne Marke. grams: geschätzte vorhandene Menge in Gramm.
+- Jedes Lebensmittel nur einmal, höchstens 40. Fertiggerichte, Getränke und Süßes nur nennen, wenn man daraus eine Mahlzeit machen kann.
+
+Gerichte (dishes):
+- 6 alltagstaugliche, schnelle Gerichte für eine Person, verschieden voneinander, eiweißreich. Mindestens 3 passen zur gefragten Mahlzeit.
+- Verwende ausschließlich Lebensmittel aus foods, aus der Zutatenliste und aus dem Vorrat des Nutzers. Fehlt etwas, nimm ein anderes Gericht. Wasser, Salz und Gewürze sind immer da und gehören nicht in ingredients.
+- ingredients: key und Menge in Gramm für eine Portion. Trockenes wie Reis und Nudeln roh gewogen.
+- meals: wofür es passt. steps: Zubereitung in 1 bis 3 kurzen Sätzen auf Deutsch, ohne Mengen und ohne Gedankenstriche.
+- Beachte Ernährungsform und Unverträglichkeiten.
+
+note: leer lassen. Nur wenn auf den Fotos keine Lebensmittel zu erkennen sind, ein kurzer Satz dazu.
+
+Liste (key = Name):
+${FOODS.filter((f) => f.category !== 'Gerichte' && !f.tags?.includes('alcohol'))
+  .map((f) => `${stockKey(f)} = ${f.name}`)
+  .join('\n')}`;
 
 export const BODY_FAT_SCHEMA = {
   type: 'object',
@@ -198,6 +273,48 @@ export async function aiMealPhoto(r: Run, image: { data: string; mediaType: stri
   if (res.blocked || !res.text) return null;
   const parsed = JSON.parse(res.text) as { items?: Record<string, unknown>[]; note?: string };
   return { items: sanitizeMealItems(parsed), note: String(parsed.note ?? ''), model: res.model };
+}
+
+export interface FridgeRequest {
+  /** 1–3 photos; none = other ideas for `stock` */
+  images: { data: string; mediaType: string }[];
+  /** already recognised or added foods */
+  stock: StockItem[];
+  pantry: FoodItem[];
+  meal: MealType;
+  /** open amount of this meal */
+  target: { kcal: number; protein_g: number };
+  profile: Pick<AthleteProfile, 'diet_type' | 'allergies' | 'intolerances'>;
+  /** dish names that were already suggested */
+  avoid?: string[];
+}
+
+const MEAL_DE: Record<MealType, string> = { breakfast: 'Frühstück', lunch: 'Mittagessen', dinner: 'Abendessen', snack: 'Snack' };
+const DIET_DE: Record<string, string> = { vegan: 'vegan', vegetarian: 'vegetarisch', pescetarian: 'pescetarisch (Fisch, kein Fleisch)' };
+
+/** Foods and dishes from fridge photos, or new dishes for known foods; null when declined. */
+export async function aiFridge(r: Run, q: FridgeRequest): Promise<(FridgeResult & { model: string }) | null> {
+  const images = q.images.slice(0, 3);
+  const avoidFoods = [...q.profile.allergies, ...q.profile.intolerances].map((a) => ALLERGEN_LABELS_DE[a === 'lactose' ? 'milk' : a] ?? a);
+  const facts = [
+    images.length ? 'Was ist da, und was kann ich daraus kochen?' : `Zutaten: ${q.stock.map((s) => `${stockKey(s.food)} = ${s.food.name}${s.grams ? ` (${s.grams} g)` : ''}`).join(', ')}.`,
+    `Vorrat: ${q.pantry.map(stockKey).join(', ') || 'nichts'}.`,
+    `Gefragte Mahlzeit: ${MEAL_DE[q.meal]}, ungefähr ${Math.round(q.target.kcal)} kcal mit ${Math.round(q.target.protein_g)} g Protein.`,
+    DIET_DE[q.profile.diet_type] ? `Ernährungsform: ${DIET_DE[q.profile.diet_type]}.` : null,
+    avoidFoods.length ? `Ohne: ${avoidFoods.join(', ')}.` : null,
+    q.avoid?.length ? `Diese Gerichte kenne ich schon: ${q.avoid.slice(0, 20).join(', ')}.` : null,
+  ].filter(Boolean);
+  const parts: GeminiPart[] = [...images.map((i) => ({ inlineData: { mimeType: i.mediaType, data: i.data } })), { text: facts.join('\n') }];
+  const res = await geminiGuarded(
+    r.key,
+    images.length ? photoModels(r.cfg) : textModels(r.cfg),
+    // up to 40 foods and 6 dishes: long answer, so more room and time than for a single meal
+    { system: FRIDGE_SYSTEM, jsonSchema: images.length ? FRIDGE_SCHEMA : FRIDGE_DISHES_SCHEMA, temperature: images.length ? 0.3 : 0.7, maxOutputTokens: 16384, timeoutMs: 90000, contents: [{ role: 'user', parts }] },
+    r.store,
+    r.cfg,
+  );
+  if (res.blocked || !res.text) return null;
+  return { ...sanitizeFridge(JSON.parse(res.text) as Record<string, unknown>, q.stock.map((s) => s.food)), model: res.model };
 }
 
 export async function aiBodyFat(r: Run, images: { data: string; mediaType: string; pose: string }[], facts: string): Promise<BodyFatResult | null> {

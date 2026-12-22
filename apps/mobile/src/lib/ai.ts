@@ -11,6 +11,7 @@
 import {
   aiBodyFat,
   aiCoachReply,
+  aiFridge,
   aiMealPhoto,
   aiWeeklyReportSections,
   bodyFatFacts,
@@ -21,6 +22,8 @@ import {
   todayISO,
   type BodyFatResult,
   type CoachContext,
+  type FridgeRequest,
+  type FridgeResult,
   type GeminiBlockStore,
   type MealPhotoItem,
 } from '@gymolingo/core';
@@ -250,6 +253,23 @@ export async function analyzeMealPhoto(imageBase64: string, mediaType: string, h
     }
     return await invoke<{ items: PhotoEstimateItem[]; note: string; model: string }>('meal-photo', { image: imageBase64, mediaType, hint });
   } catch (e) {
+    throw toAiError(e);
+  }
+}
+
+/** Foods on fridge photos and dishes made from them; without photos: other dishes for the known foods. */
+export async function suggestFridge(req: FridgeRequest): Promise<FridgeResult> {
+  try {
+    const run = deviceRun();
+    if (run) {
+      const r = await aiFridge(run, req);
+      if (!r) throw new AiError('Die Analyse wurde abgelehnt. Bitte versuch es mit einem anderen Foto.', 'failed');
+      return r;
+    }
+    return await invoke<FridgeResult>('meal-photo', { fridge: req });
+  } catch (e) {
+    // a server function from before this feature only knows single meal photos
+    if (e instanceof Error && e.message.startsWith('Bild fehlt')) throw new AiError('Dafür brauchst du einen Gemini-Schlüssel auf diesem Gerät. Du kannst ihn unter Einstellungen, KI eintragen.', 'failed');
     throw toAiError(e);
   }
 }

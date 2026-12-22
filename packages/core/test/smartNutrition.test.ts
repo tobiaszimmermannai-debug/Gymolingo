@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FOOD_MAP, mealsLeftByHour, mergeShopping, nutrientsForAmount, shoppingAmount, shoppingGroups, shoppingText, suggestMeals, portionAmount, weekFromMeals, type FoodItem, type ShoppingItem } from '../src';
+import { FOOD_MAP, mealsLeftByHour, mergeShopping, nutrientsForAmount, PANTRY_CHOICES, PANTRY_DEFAULT, shoppingAmount, shoppingGroups, shoppingText, suggestMeals, portionAmount, sanitizeFridge, suggestFromStock, takeFromStock, weekFromMeals, withPantry, type FoodItem, type ShoppingItem } from '../src';
 import { meal, profile, uid } from './fixtures';
 
 const omni = profile();
@@ -108,5 +108,99 @@ describe('shopping list', () => {
       (ref) => (ref === 'recipe:1' ? [f('kidneybohnen', 125)] : null),
     );
     expect(r.map((x) => x.ref)).toEqual(['builtin:skyr', 'builtin:kidneybohnen']);
+  });
+});
+
+describe('fridge photo', () => {
+  const open = { kcal: 650, protein_g: 45, carbs_g: 60, fat_g: 20 };
+  const answer = {
+    foods: [
+      { key: 'ei', name: 'Eier', grams: 330 },
+      { key: 'paprika', name: 'Paprika', grams: 150 },
+      { key: 'huehnchen', name: 'Hähnchenbrustfilet', grams: 400 },
+      { key: 'ajvar', name: 'Ajvar', grams: 200, kcal_100: 900, protein_100: 1.5, carbs_100: 8, fat_100: 5, diet: 'vegan', allergens: [] },
+      { key: 'joghurtsosse', name: 'Knoblauchsoße', grams: 150, kcal_100: 220, protein_100: 2, carbs_100: 6, fat_100: 21, diet: 'vegetarian', allergens: ['milk', 'plastic'] },
+      { key: 'dose', name: 'Unbekannte Dose', grams: 300 },
+    ],
+    dishes: [
+      { name: 'Hähnchenpfanne mit Reis', meals: ['lunch', 'dinner'], ingredients: [{ key: 'huehnchen', grams: 180 }, { key: 'paprika', grams: 150 }, { key: 'ajvar', grams: 40 }, { key: 'reis', grams: 70 }], steps: 'Alles anbraten.\n Reis dazu.' },
+      { name: 'Hähnchen mit Knoblauchsoße', meals: ['dinner'], ingredients: [{ key: 'huehnchen', grams: 200 }, { key: 'joghurtsosse', grams: 50 }], steps: 'Braten.' },
+      { name: 'Überraschung', meals: ['dinner'], ingredients: [{ key: 'dose', grams: 300 }], steps: 'Öffnen.' },
+      { name: 'Lachs mit Reis', meals: ['dinner'], ingredients: [{ key: 'lachs', grams: 125 }, { key: 'reis', grams: 70 }], steps: 'Braten.' },
+      { name: 'Omelett', meals: ['breakfast', 'dinner'], ingredients: [{ key: 'ei', grams: 200 }, { key: 'paprika', grams: 70 }], steps: 'Stocken lassen.' },
+    ],
+    note: '',
+  };
+  const clean = sanitizeFridge(answer);
+  const suggest = (o: Partial<Parameters<typeof suggestFromStock>[0]> = {}) => suggestFromStock({ stock: withPantry(clean.stock, ['reis', 'olivenoel']), dishes: clean.dishes, remaining: open, mealsLeft: 1, meal: 'dinner', profile: omni, limit: 20, ...o });
+
+  it('uses the food database, checks estimates and drops what has no values', () => {
+    expect(clean.stock.map((s) => s.food.ref)).toEqual(['builtin:ei', 'builtin:paprika', 'builtin:haehnchenbrust', 'ai:ajvar', 'ai:knoblauchsosse']);
+    const ajvar = clean.stock[3].food;
+    expect(ajvar.kcal_100).toBe(83); // 900 kcal cannot be right for these macros
+    expect(ajvar).toMatchObject({ is_estimate: true, source: 'ai', tags: ['vegan'] });
+    expect(clean.stock[4].food.tags).toEqual(['vegetarian', 'milk']);
+    expect(clean.dishes.map((d) => d.name)).toEqual(['Hähnchenpfanne mit Reis', 'Hähnchen mit Knoblauchsoße', 'Lachs mit Reis', 'Omelett']);
+    expect(clean.dishes[0].steps).toBe('Alles anbraten. Reis dazu.');
+  });
+
+  it('every pantry choice is a real food', () => {
+    for (const p of [...PANTRY_CHOICES.map((c) => c.value), ...PANTRY_DEFAULT]) expect(FOOD_MAP[`builtin:${p}`], p).toBeDefined();
+  });
+
+  it('survives a useless answer', () => {
+    expect(sanitizeFridge({})).toEqual({ stock: [], dishes: [], note: '' });
+    expect(sanitizeFridge({ foods: [null, 3, {}] as unknown, dishes: [null, { name: 'x' }, { name: '', ingredients: [{ key: 'ei', grams: 5 }] }], note: 'Kein Essen' })).toEqual({ stock: [], dishes: [], note: 'Kein Essen' });
+  });
+
+  it('only suggests what is there, never more than there is', () => {
+    const r = suggest();
+    expect(r.map((x) => x.name)).toContain('Hähnchenpfanne mit Reis');
+    expect(r.map((x) => x.name)).not.toContain('Lachs mit Reis');
+    const have = new Map(withPantry(clean.stock, ['reis', 'olivenoel']).map((s) => [s.food.ref, s.grams]));
+    for (const m of r) for (const i of m.items) {
+      expect(have.has(i.food.ref), `${m.name}: ${i.food.name}`).toBe(true);
+      expect(i.grams).toBeLessThanOrEqual(have.get(i.food.ref) ?? Infinity);
+    }
+    const pan = r.find((x) => x.name === 'Hähnchenpfanne mit Reis')!;
+    expect(pan.totals.kcal).toBeGreaterThan(520);
+    expect(pan.totals.kcal).toBeLessThan(720);
+    expect(pan.totals.protein_g).toBeGreaterThan(38);
+    // eggs in whole pieces
+    expect(r.find((x) => x.name === 'Omelett')!.items.find((i) => i.food.ref === 'builtin:ei')!.grams % 55).toBe(0);
+  });
+
+  it('a scarce food limits the portion', () => {
+    const stock = clean.stock.map((s) => (s.food.ref === 'builtin:haehnchenbrust' ? { ...s, grams: 90 } : s));
+    const r = suggest({ stock: withPantry(stock, ['reis']) });
+    expect(r.find((x) => x.name === 'Hähnchenpfanne mit Reis')!.items[0].grams).toBeLessThanOrEqual(90);
+  });
+
+  it('removed food, wrong meal, diet and allergies take a dish away', () => {
+    const names = (o: Parameters<typeof suggest>[0]) => suggest(o).map((x) => x.name);
+    expect(names({ stock: clean.stock })).not.toContain('Hähnchenpfanne mit Reis'); // no rice
+    expect(names({ meal: 'breakfast' })).not.toContain('Hähnchenpfanne mit Reis');
+    expect(names({ profile: { diet_type: 'omnivore', allergies: [], intolerances: ['lactose'] } })).not.toContain('Hähnchen mit Knoblauchsoße');
+    expect(names({ profile: { diet_type: 'vegetarian', allergies: [], intolerances: [] } })).toEqual(['Omelett']);
+    expect(names({ remaining: { ...open, kcal: 40 } })).toEqual([]);
+  });
+
+  it('cooked food leaves the stock, unknown amounts stay', () => {
+    const [ei, paprika] = clean.stock;
+    const left = takeFromStock([ei, paprika, { ...clean.stock[2], grams: null }], [{ food: ei.food, grams: 110 }, { food: paprika.food, grams: 140 }, { food: clean.stock[2].food, grams: 200 }]);
+    expect(left.map((s) => [s.food.ref, s.grams])).toEqual([['builtin:ei', 220], ['builtin:haehnchenbrust', null]]);
+  });
+
+  it('own ideas join in when everything is there, without doubles', () => {
+    const stock = ['haehnchenbrust', 'brokkoli'].map((s) => ({ food: FOOD_MAP[`builtin:${s}`], grams: 500 }));
+    const pantry = withPantry(stock, ['reis', 'olivenoel']);
+    expect(suggest({ stock: pantry, dishes: [] }).map((x) => x.id)).toEqual(['haehnchen-reis']);
+    const dish = { id: 'x', name: 'Hähnchen-Reis-Pfanne', meals: ['dinner' as const], items: ['haehnchenbrust', 'reis', 'brokkoli', 'olivenoel'].map((s) => ({ ref: `builtin:${s}`, grams: s === 'olivenoel' ? 10 : 100 })), steps: '' };
+    expect(suggest({ stock: pantry, dishes: [dish] }).map((x) => x.id)).toEqual(['x']);
+  });
+
+  it('new dishes for known foods find their references again', () => {
+    const r = sanitizeFridge({ dishes: [{ name: 'Ajvar-Eier', meals: ['breakfast'], ingredients: [{ key: 'ei', grams: 110 }, { key: 'ajvar', grams: 30 }], steps: '' }] }, clean.stock.map((s) => s.food));
+    expect(r.dishes[0].items.map((i) => i.ref)).toEqual(['builtin:ei', 'ai:ajvar']);
   });
 });

@@ -38,4 +38,5 @@ export * from './training/readiness';
 export * from './training/alternatives';
 export * from './training/voice';
 export * from './nutrition/suggest';
+export * from './nutrition/fridge';
 export * from './nutrition/shopping';

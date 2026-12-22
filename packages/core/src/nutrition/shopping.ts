@@ -67,6 +67,9 @@ const PIECE: Record<string, [grams: number, one: string, many: string]> = {
   kichererbsen: [240, 'Dose', 'Dosen'],
 };
 
+/** weight of one piece of a food that is sold by the piece */
+export const pieceGrams = (ref: string): number | null => (ref.startsWith('builtin:') ? (PIECE[ref.slice(8)]?.[0] ?? null) : null);
+
 const LIQUID = /milch|drink|saft|schorle|öl$|kefir/i;
 
 /** "6 Stück", "750 g", "1,2 kg", "400 ml" */

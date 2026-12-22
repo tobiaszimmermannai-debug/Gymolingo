@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { GeminiError, geminiGenerate, geminiGuarded, rateLimitInfo, type GeminiBlockStore } from '../src/ai/gemini';
-import { aiBodyFat, aiMealPhoto, sanitizeBodyFat, sanitizeMealItems } from '../src/ai/tasks';
+import { FOOD_MAP } from '../src';
+import { aiBodyFat, aiFridge, aiMealPhoto, sanitizeBodyFat, sanitizeMealItems } from '../src/ai/tasks';
 
 type Call = { url: string; key: string; body: Record<string, any> };
 function mockFetch(respond: (c: Call) => { status: number; json: unknown }) {
@@ -144,6 +145,25 @@ describe('gemini overload (503 "high demand")', () => {
 });
 
 describe('ai tasks', () => {
+  it('fridge: photos go to Flash with foods and dishes, other ideas to Flash-Lite without photos', async () => {
+    const { f, calls } = mockFetch(() => ok(JSON.stringify({ foods: [{ key: 'ei', name: 'Eier', grams: 330 }], dishes: [{ name: 'Omelett', meals: ['dinner'], ingredients: [{ key: 'ei', grams: 165 }], steps: 'Braten.' }], note: '' })));
+    const run = { key: 'k', store: memoryStore(), cfg: { fetchImpl: f } };
+    const base = { pantry: [FOOD_MAP['builtin:reis']], meal: 'dinner' as const, target: { kcal: 612.4, protein_g: 44.6 }, profile: { diet_type: 'vegetarian' as const, allergies: ['nuts'], intolerances: ['lactose'] } };
+    const r = await aiFridge(run, { ...base, images: Array.from({ length: 4 }, () => ({ data: 'x', mediaType: 'image/jpeg' })), stock: [] });
+    expect(r?.stock[0]).toMatchObject({ grams: 330, food: { ref: 'builtin:ei' } });
+    await aiFridge(run, { ...base, images: [], stock: r!.stock, avoid: ['Omelett'] });
+    expect(calls.map((c) => c.url.split('/models/')[1].split(':')[0])).toEqual(['gemini-flash-latest', 'gemini-flash-lite-latest']);
+    const [photo, text] = calls.map((c) => c.body.contents[0].parts);
+    expect(photo.filter((p: any) => p.inlineData)).toHaveLength(3);
+    expect(photo.at(-1).text).toContain('ungefähr 612 kcal mit 45 g Protein');
+    expect(photo.at(-1).text).toContain('vegetarisch');
+    expect(photo.at(-1).text).toContain('Ohne: Schalenfrüchte (Nüsse), Milch/Laktose');
+    expect(text).toHaveLength(1);
+    expect(text[0].text).toContain('ei = Hühnerei (330 g)');
+    expect(text[0].text).toContain('kenne ich schon: Omelett');
+    expect(calls[1].body.generationConfig.responseJsonSchema.properties.foods).toBeUndefined();
+    expect(calls[0].body.systemInstruction.parts[0].text).toContain('magerquark = Magerquark');
+  });
   it('body fat: estimate kept inside a range of at least 4 points, clamped', () => {
     expect(sanitizeBodyFat({ usable: true, body_fat_pct: 18.4, range_low: 17.5, range_high: 19, confidence: 'medium', cues: 'x' })).toMatchObject({ body_fat_pct: 18.4, range_low: 16.4, range_high: 20.4 });
     expect(sanitizeBodyFat({ usable: true, body_fat_pct: 90, range_low: 1, range_high: 99, confidence: '??' })).toMatchObject({ body_fat_pct: 60, range_low: 3, range_high: 60, confidence: 'low' });

@@ -5,6 +5,8 @@
 import type { AthleteProfile, FoodItem, MealType } from '../types';
 import { nutrientsForAmount, sumTotals, type MacroTotals } from './calc';
 import { FOOD_MAP, foodWarnings } from './foods';
+import type { FridgeDish, StockItem } from './fridge';
+import { pieceGrams } from './shopping';
 
 /** [slug, default g, min g, max g, step g] */
 type IdeaItem = [slug: string, grams: number, min: number, max: number, step: number];
@@ -60,9 +62,11 @@ const IDEAS: Idea[] = [
 export interface MealSuggestion {
   id: string;
   name: string;
-  source: 'idea' | 'own';
+  source: 'idea' | 'own' | 'fridge';
   items: { food: FoodItem; grams: number }[];
   totals: MacroTotals;
+  /** short preparation (dishes from the fridge photo) */
+  steps?: string;
   /** 0 = perfect fit, larger = worse */
   cost: number;
 }
@@ -132,15 +136,20 @@ function portion(parts: { food: FoodItem; start: number; options: number[] }[], 
   return { grams, cost, totals: totals(grams) };
 }
 
-export function suggestMeals({ remaining, mealsLeft, meal, profile, own = [], limit = 5 }: SuggestInput): MealSuggestion[] {
-  if (remaining.kcal < MIN_OPEN_KCAL) return [];
+/** open amount of one meal */
+function targetOf(remaining: SuggestInput['remaining'], mealsLeft: number): Target {
   const n = Math.max(1, mealsLeft);
-  const g: Target = {
+  return {
     kcal: remaining.kcal / n,
     p: Math.max(0, remaining.protein_g / n),
     c: Math.max(0, remaining.carbs_g / n),
     f: Math.max(0, remaining.fat_g / n),
   };
+}
+
+export function suggestMeals({ remaining, mealsLeft, meal, profile, own = [], limit = 5 }: SuggestInput): MealSuggestion[] {
+  if (remaining.kcal < MIN_OPEN_KCAL) return [];
+  const g = targetOf(remaining, mealsLeft);
   const allowed = (f: FoodItem) => foodWarnings(f, profile).length === 0;
   const out: MealSuggestion[] = [];
 
@@ -157,6 +166,62 @@ export function suggestMeals({ remaining, mealsLeft, meal, profile, own = [], li
     const r = portion([{ food: f, start: s.grams, options: [0.5, 1, 1.5, 2].map((k) => Math.round(s.grams * k)) }], g);
     // own recipes are what the user really cooks: a small head start
     out.push({ id: f.ref, name: f.name, source: 'own', items: [{ food: f, grams: r.grams[0] }], totals: r.totals, cost: r.cost - 0.1 });
+  }
+  return out.sort((a, b) => a.cost - b.cost).slice(0, limit);
+}
+
+/** sensible amounts around the suggested one: whole pieces, small steps for oil, never more than there is */
+function dishAmounts(food: FoodItem, suggested: number, have: number | null): { start: number; options: number[] } {
+  const piece = pieceGrams(food.ref);
+  const step = piece ? (piece >= 140 ? piece / 2 : piece) : suggested < 30 ? 5 : suggested < 100 ? 10 : suggested < 300 ? 25 : 50;
+  // vegetables hardly change the calories: the amount stays close to the recipe
+  const [lo, hi] = food.kcal_100 < 45 ? [1, 1.5] : [0.5, 2];
+  const max = Math.min(have ?? Infinity, Math.max(step, suggested * hi));
+  const all = range(step, Math.max(step, max), step).filter((g) => g >= suggested * lo - step / 2 && g <= max);
+  // less there than the recipe needs: use up what is left
+  const options = all.length ? all : [Math.min(have ?? step, Math.max(step, suggested))];
+  return { start: options.reduce((a, b) => (Math.abs(b - suggested) < Math.abs(a - suggested) ? b : a)), options };
+}
+
+/**
+ * Meals only from what is there: dishes from the fridge photo plus our own ideas whose
+ * ingredients are all in stock, portioned for the calories and protein still open.
+ */
+export function suggestFromStock({ stock, dishes, remaining, mealsLeft, meal, profile, limit = 5 }: Omit<SuggestInput, 'own'> & { stock: StockItem[]; dishes: FridgeDish[] }): MealSuggestion[] {
+  if (remaining.kcal < MIN_OPEN_KCAL) return [];
+  const g = targetOf(remaining, mealsLeft);
+  const have = new Map(stock.map((s) => [s.food.ref, s]));
+  const ok = (ref: string) => have.has(ref) && foodWarnings(have.get(ref)!.food, profile).length === 0;
+  const out: MealSuggestion[] = [];
+  const add = (base: Pick<MealSuggestion, 'id' | 'name' | 'source' | 'steps'>, parts: { food: FoodItem; start: number; options: number[] }[]) => {
+    const r = portion(parts, g);
+    out.push({ ...base, items: parts.map((p, i) => ({ food: p.food, grams: r.grams[i] })).filter((x) => x.grams > 0), totals: r.totals, cost: r.cost });
+  };
+
+  for (const d of dishes) {
+    if (!d.meals.includes(meal) || !d.items.every((i) => ok(i.ref))) continue;
+    add(
+      { id: d.id, name: d.name, source: 'fridge', steps: d.steps || undefined },
+      d.items.map((i) => {
+        const s = have.get(i.ref)!;
+        return { food: s.food, ...dishAmounts(s.food, i.grams, s.grams) };
+      }),
+    );
+  }
+  const same = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
+  const taken = out.map((o) => o.items.map((i) => i.food.ref));
+  for (const idea of IDEAS) {
+    if (!idea.meals.includes(meal)) continue;
+    // amount 0 by default = optional
+    const items = idea.items.map(([slug, ...x]) => ({ ref: `builtin:${slug}`, x })).filter((i) => ok(i.ref) || i.x[0] > 0);
+    if (!items.every((i) => ok(i.ref)) || taken.some((t) => same(t, items.map((i) => i.ref)))) continue;
+    const parts = items.map(({ ref, x: [start, min, max, step] }) => {
+      const s = have.get(ref)!;
+      const options = range(min, max, step).filter((v) => s.grams === null || v <= s.grams);
+      return { food: s.food, start: Math.min(start, options[options.length - 1] ?? 0), options };
+    });
+    if (parts.some((p) => !p.options.length)) continue;
+    add({ id: idea.id, name: idea.name, source: 'idea' }, parts);
   }
   return out.sort((a, b) => a.cost - b.cost).slice(0, limit);
 }

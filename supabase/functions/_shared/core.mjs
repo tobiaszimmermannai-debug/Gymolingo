@@ -1223,8 +1223,8 @@ function setsPerMuscle(sets, sessions, exerciseLookup, from, to) {
 function volumeSeries(sessions, sets, from, to, bucket) {
   const done = completedSessions(sessions).filter((s) => s.date >= from && s.date <= to);
   const map = /* @__PURE__ */ new Map();
-  const keyOf = (d) => bucket === "week" ? startOfWeek(d) : d;
-  let cur = keyOf(from);
+  const keyOf2 = (d) => bucket === "week" ? startOfWeek(d) : d;
+  let cur = keyOf2(from);
   while (cur <= to) {
     map.set(cur, { date: cur, volumeKg: 0, sets: 0, sessions: 0 });
     cur = addDays(cur, bucket === "week" ? 7 : 1);
@@ -1237,7 +1237,7 @@ function volumeSeries(sessions, sets, from, to, bucket) {
     setsBySession.set(s.session_id, arr);
   }
   for (const session of done) {
-    const k = keyOf(session.date);
+    const k = keyOf2(session.date);
     const p = map.get(k) ?? { date: k, volumeKg: 0, sets: 0, sessions: 0 };
     const ss = setsBySession.get(session.id) ?? [];
     p.volumeKg += ss.reduce((a, s) => a + setVolume(s), 0);
@@ -1351,14 +1351,14 @@ function linearSlope(points) {
   const n = xs.length;
   const mx = xs.reduce((a, b) => a + b, 0) / n;
   const my = ys.reduce((a, b) => a + b, 0) / n;
-  let num2 = 0;
+  let num3 = 0;
   let den = 0;
   for (let i = 0; i < n; i++) {
-    num2 += (xs[i] - mx) * (ys[i] - my);
+    num3 += (xs[i] - mx) * (ys[i] - my);
     den += (xs[i] - mx) ** 2;
   }
   if (den === 0) return null;
-  return num2 / den;
+  return num3 / den;
 }
 function weightSummary(entries, today) {
   const pts = dailyWeights(entries);
@@ -3416,6 +3416,113 @@ function describeGeminiError(e) {
   return { status: 500, message: e instanceof Error ? e.message : String(e) };
 }
 
+// src/nutrition/fridge.ts
+var PANTRY_CHOICES = Object.entries({
+  olivenoel: "Oliven\xF6l",
+  rapsoel: "Raps\xF6l",
+  reis: "Reis",
+  nudeln: "Nudeln",
+  kartoffeln: "Kartoffeln",
+  haferflocken: "Haferflocken",
+  vollkornbrot: "Vollkornbrot",
+  ei: "Eier",
+  zwiebel: "Zwiebeln",
+  "linsen-rot": "Rote Linsen",
+  kichererbsen: "Kichererbsen",
+  kidneybohnen: "Kidneybohnen",
+  "thunfisch-dose": "Thunfisch",
+  gemuesemischung: "TK-Gem\xFCse",
+  "beeren-tk": "TK-Beeren",
+  honig: "Honig",
+  whey: "Whey",
+  "protein-vegan": "Veganes Protein"
+}).map(([value, label]) => ({ value, label }));
+var PANTRY_DEFAULT = ["olivenoel", "reis", "nudeln"];
+function withPantry(stock, pantry) {
+  const always = pantry.map((s) => FOOD_MAP[`builtin:${s}`]).filter((f) => !!f);
+  const refs = new Set(always.map((f) => f.ref));
+  return [...stock.filter((s) => !refs.has(s.food.ref)), ...always.map((food) => ({ food, grams: null }))];
+}
+function takeFromStock(stock, used) {
+  return stock.flatMap((s) => {
+    const g = used.filter((u) => u.food.ref === s.food.ref).reduce((n, u) => n + u.grams, 0);
+    if (!g || s.grams === null) return [s];
+    const left = s.grams - g;
+    return left > s.grams * 0.1 ? [{ ...s, grams: Math.round(left) }] : [];
+  });
+}
+var keyOf = (name) => normalize(name).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60);
+var stockKey = (f) => f.ref.startsWith("builtin:") ? f.ref.slice(8) : keyOf(f.name);
+var BY_NAME = new Map(FOODS.map((f) => [keyOf(f.name.replace(/\s*\([^)]*\)/g, "")), f]));
+var num2 = (v, max) => typeof v === "number" && Number.isFinite(v) ? Math.max(0, Math.min(max, v)) : null;
+var str = (v, max) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, max);
+function estimatedFood(name, o) {
+  const p = num2(o.protein_100, 100);
+  const c = num2(o.carbs_100, 100);
+  const f = num2(o.fat_100, 100);
+  let kcal = num2(o.kcal_100, 900);
+  if (kcal === null || p === null || c === null || f === null || p + c + f > 105) return null;
+  const calc = 4 * p + 4 * c + 9 * f;
+  if (Math.abs(calc - kcal) > Math.max(40, calc * 0.35)) kcal = calc;
+  const diet = ["vegan", "vegetarian", "fish"].includes(String(o.diet)) ? String(o.diet) : "meat";
+  const allergens = Array.isArray(o.allergens) ? o.allergens.map(String).filter((a) => a in ALLERGEN_LABELS_DE) : [];
+  return {
+    ref: `ai:${keyOf(name)}`,
+    name,
+    brand: null,
+    barcode: null,
+    category: "KI-Sch\xE4tzung",
+    kcal_100: Math.round(kcal),
+    protein_100: p,
+    carbs_100: c,
+    fat_100: f,
+    fiber_100: null,
+    sugar_100: null,
+    salt_100: null,
+    servings: [],
+    source: "ai",
+    is_estimate: true,
+    tags: [diet, ...new Set(allergens)]
+  };
+}
+var MEALS2 = ["breakfast", "lunch", "dinner", "snack"];
+function sanitizeFridge(raw, known = []) {
+  const refs = new Map(known.map((f) => [stockKey(f), f.ref]));
+  const stock = [];
+  for (const o of (Array.isArray(raw.foods) ? raw.foods : []).slice(0, 60)) {
+    const name = str(o?.name, 80);
+    const key = str(o?.key, 80);
+    if (!name && !key) continue;
+    const food = FOOD_MAP[`builtin:${key}`] ?? BY_NAME.get(keyOf(name)) ?? (keyOf(name) ? estimatedFood(name, o) : null);
+    if (!food) continue;
+    if (key) refs.set(key, food.ref);
+    const g = num2(o.grams, 1e4);
+    const grams = g ? Math.round(g) : null;
+    const same = stock.find((s) => s.food.ref === food.ref);
+    if (same) same.grams = same.grams === null || grams === null ? null : same.grams + grams;
+    else stock.push({ food, grams });
+  }
+  const dishes = [];
+  for (const d of (Array.isArray(raw.dishes) ? raw.dishes : []).slice(0, 12)) {
+    const name = str(d?.name, 80);
+    const parts = Array.isArray(d?.ingredients) ? d.ingredients : [];
+    const items = /* @__PURE__ */ new Map();
+    let complete = parts.length > 0;
+    for (const i of parts) {
+      const key = str(i?.key, 80);
+      const ref = refs.get(key) ?? FOOD_MAP[`builtin:${key}`]?.ref;
+      const grams = num2(i?.grams, 2e3);
+      if (!ref || !grams) complete = false;
+      else items.set(ref, (items.get(ref) ?? 0) + grams);
+    }
+    const id = keyOf(name);
+    if (!complete || !id || dishes.some((x) => x.id === id)) continue;
+    const meals = (Array.isArray(d.meals) ? d.meals : []).filter((m) => MEALS2.includes(m));
+    dishes.push({ id, name, meals: meals.length ? meals : ["lunch", "dinner"], items: [...items].map(([ref, grams]) => ({ ref, grams })), steps: str(d.steps, 400) });
+  }
+  return { stock, dishes, note: str(raw.note, 300) };
+}
+
 // src/ai/tasks.ts
 var REPORT_SCHEMA = {
   type: "object",
@@ -3464,6 +3571,71 @@ var MEAL_PHOTO_SYSTEM = `Du sch\xE4tzt Lebensmittel und N\xE4hrwerte auf Fotos v
 - confidence: "low" bei verdeckten Zutaten/unklaren Mengen, "medium" im Normalfall, "high" nur bei eindeutig erkennbaren, portionierten Lebensmitteln.
 - Ber\xFCcksichtige typisches Bratfett/So\xDFen, wenn sichtbar, und erw\xE4hne Unsicherheiten kurz in "note" (Deutsch, 1\u20132 S\xE4tze).
 - Wenn kein Essen erkennbar ist: leere items-Liste und Erkl\xE4rung in "note".`;
+var FRIDGE_DISHES = {
+  type: "array",
+  items: {
+    type: "object",
+    properties: {
+      name: { type: "string" },
+      meals: { type: "array", items: { type: "string", enum: ["breakfast", "lunch", "dinner", "snack"] } },
+      ingredients: {
+        type: "array",
+        items: { type: "object", properties: { key: { type: "string" }, grams: { type: "number" } }, required: ["key", "grams"], additionalProperties: false }
+      },
+      steps: { type: "string" }
+    },
+    required: ["name", "meals", "ingredients", "steps"],
+    additionalProperties: false
+  }
+};
+var FRIDGE_SCHEMA = {
+  type: "object",
+  properties: {
+    foods: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          key: { type: "string" },
+          name: { type: "string" },
+          grams: { type: "number" },
+          kcal_100: { type: "number" },
+          protein_100: { type: "number" },
+          carbs_100: { type: "number" },
+          fat_100: { type: "number" },
+          diet: { type: "string", enum: ["vegan", "vegetarian", "fish", "meat"] },
+          allergens: { type: "array", items: { type: "string", enum: Object.keys(ALLERGEN_LABELS_DE) } }
+        },
+        required: ["key", "name", "grams"],
+        additionalProperties: false
+      }
+    },
+    dishes: FRIDGE_DISHES,
+    note: { type: "string" }
+  },
+  required: ["foods", "dishes", "note"],
+  additionalProperties: false
+};
+var FRIDGE_DISHES_SCHEMA = { type: "object", properties: { dishes: FRIDGE_DISHES, note: { type: "string" } }, required: ["dishes", "note"], additionalProperties: false };
+var FRIDGE_SYSTEM = `Du hilfst in einer deutschen Fitness-App beim Kochen mit dem, was zu Hause da ist.
+
+Lebensmittel (foods), nur wenn Fotos dabei sind:
+- Nenne nur Lebensmittel, die du auf den Fotos wirklich erkennst (Form, Verpackung, Aufschrift). Rate nicht, was in undurchsichtigen Dosen ist.
+- key: Schl\xFCssel aus der Liste unten, wenn das Lebensmittel dort steht. Nur wenn es fehlt: eigener kurzer Schl\xFCssel plus N\xE4hrwerte pro 100 g (kcal_100, protein_100, carbs_100, fat_100), diet und allergens.
+- name: deutsche Bezeichnung ohne Marke. grams: gesch\xE4tzte vorhandene Menge in Gramm.
+- Jedes Lebensmittel nur einmal, h\xF6chstens 40. Fertiggerichte, Getr\xE4nke und S\xFC\xDFes nur nennen, wenn man daraus eine Mahlzeit machen kann.
+
+Gerichte (dishes):
+- 6 alltagstaugliche, schnelle Gerichte f\xFCr eine Person, verschieden voneinander, eiwei\xDFreich. Mindestens 3 passen zur gefragten Mahlzeit.
+- Verwende ausschlie\xDFlich Lebensmittel aus foods, aus der Zutatenliste und aus dem Vorrat des Nutzers. Fehlt etwas, nimm ein anderes Gericht. Wasser, Salz und Gew\xFCrze sind immer da und geh\xF6ren nicht in ingredients.
+- ingredients: key und Menge in Gramm f\xFCr eine Portion. Trockenes wie Reis und Nudeln roh gewogen.
+- meals: wof\xFCr es passt. steps: Zubereitung in 1 bis 3 kurzen S\xE4tzen auf Deutsch, ohne Mengen und ohne Gedankenstriche.
+- Beachte Ern\xE4hrungsform und Unvertr\xE4glichkeiten.
+
+note: leer lassen. Nur wenn auf den Fotos keine Lebensmittel zu erkennen sind, ein kurzer Satz dazu.
+
+Liste (key = Name):
+${FOODS.filter((f) => f.category !== "Gerichte" && !f.tags?.includes("alcohol")).map((f) => `${stockKey(f)} = ${f.name}`).join("\n")}`;
 var BODY_FAT_SCHEMA = {
   type: "object",
   properties: {
@@ -3568,6 +3740,31 @@ async function aiMealPhoto(r, image, hint) {
   if (res.blocked || !res.text) return null;
   const parsed = JSON.parse(res.text);
   return { items: sanitizeMealItems(parsed), note: String(parsed.note ?? ""), model: res.model };
+}
+var MEAL_DE = { breakfast: "Fr\xFChst\xFCck", lunch: "Mittagessen", dinner: "Abendessen", snack: "Snack" };
+var DIET_DE = { vegan: "vegan", vegetarian: "vegetarisch", pescetarian: "pescetarisch (Fisch, kein Fleisch)" };
+async function aiFridge(r, q) {
+  const images = q.images.slice(0, 3);
+  const avoidFoods = [...q.profile.allergies, ...q.profile.intolerances].map((a) => ALLERGEN_LABELS_DE[a === "lactose" ? "milk" : a] ?? a);
+  const facts = [
+    images.length ? "Was ist da, und was kann ich daraus kochen?" : `Zutaten: ${q.stock.map((s) => `${stockKey(s.food)} = ${s.food.name}${s.grams ? ` (${s.grams} g)` : ""}`).join(", ")}.`,
+    `Vorrat: ${q.pantry.map(stockKey).join(", ") || "nichts"}.`,
+    `Gefragte Mahlzeit: ${MEAL_DE[q.meal]}, ungef\xE4hr ${Math.round(q.target.kcal)} kcal mit ${Math.round(q.target.protein_g)} g Protein.`,
+    DIET_DE[q.profile.diet_type] ? `Ern\xE4hrungsform: ${DIET_DE[q.profile.diet_type]}.` : null,
+    avoidFoods.length ? `Ohne: ${avoidFoods.join(", ")}.` : null,
+    q.avoid?.length ? `Diese Gerichte kenne ich schon: ${q.avoid.slice(0, 20).join(", ")}.` : null
+  ].filter(Boolean);
+  const parts = [...images.map((i) => ({ inlineData: { mimeType: i.mediaType, data: i.data } })), { text: facts.join("\n") }];
+  const res = await geminiGuarded(
+    r.key,
+    images.length ? photoModels(r.cfg) : textModels(r.cfg),
+    // up to 40 foods and 6 dishes: long answer, so more room and time than for a single meal
+    { system: FRIDGE_SYSTEM, jsonSchema: images.length ? FRIDGE_SCHEMA : FRIDGE_DISHES_SCHEMA, temperature: images.length ? 0.3 : 0.7, maxOutputTokens: 16384, timeoutMs: 9e4, contents: [{ role: "user", parts }] },
+    r.store,
+    r.cfg
+  );
+  if (res.blocked || !res.text) return null;
+  return { ...sanitizeFridge(JSON.parse(res.text), q.stock.map((s) => s.food)), model: res.model };
 }
 async function aiBodyFat(r, images, facts) {
   const parts = [];
@@ -5732,7 +5929,7 @@ function parseSpokenSet(text) {
   let weight = null;
   let reps = null;
   let rir = null;
-  const num2 = (i) => {
+  const num3 = (i) => {
     const t = toks[i];
     return t && "n" in t && !used.has(i) ? t.n : null;
   };
@@ -5742,14 +5939,14 @@ function parseSpokenSet(text) {
   };
   for (let i = 0; i < toks.length && rir === null; i++) {
     if (!isReserve(word(i))) continue;
-    const at = word(i) === "rir" && num2(i + 1) !== null ? i + 1 : [i - 1, i - 2, i - 3].find((k) => num2(k) !== null && !isKg(word(k + 1)) && !isRep(word(k + 1)));
-    if (at !== void 0 && num2(at) <= 10) {
-      rir = Math.round(num2(at));
+    const at = word(i) === "rir" && num3(i + 1) !== null ? i + 1 : [i - 1, i - 2, i - 3].find((k) => num3(k) !== null && !isKg(word(k + 1)) && !isRep(word(k + 1)));
+    if (at !== void 0 && num3(at) <= 10) {
+      rir = Math.round(num3(at));
       used.add(at);
     }
   }
   for (let i = 0; i < toks.length; i++) {
-    const n = num2(i);
+    const n = num3(i);
     if (n === null) continue;
     if (weight === null && isKg(word(i + 1))) {
       weight = n;
@@ -5761,8 +5958,8 @@ function parseSpokenSet(text) {
   }
   for (let i = 0; i < toks.length && reps === null; i++) {
     if (!isTimes(word(i))) continue;
-    const after = num2(i + 1);
-    const before = num2(i - 1);
+    const after = num3(i + 1);
+    const before = num3(i - 1);
     if (after !== null && !isKg(word(i + 2))) {
       reps = after;
       used.add(i + 1);
@@ -5775,118 +5972,16 @@ function parseSpokenSet(text) {
       used.add(i - 1);
     }
   }
-  const free = toks.map((_, i) => i).filter((i) => num2(i) !== null);
-  if (reps === null && weight !== null && free.length) reps = num2(free[0]);
+  const free = toks.map((_, i) => i).filter((i) => num3(i) !== null);
+  if (reps === null && weight !== null && free.length) reps = num3(free[0]);
   else if (reps === null && free.length >= 2) {
-    weight = num2(free[0]);
-    reps = num2(free[1]);
-  } else if (reps === null && free.length === 1) reps = num2(free[0]);
-  else if (weight === null && reps !== null && free.length) weight = num2(free[0]);
+    weight = num3(free[0]);
+    reps = num3(free[1]);
+  } else if (reps === null && free.length === 1) reps = num3(free[0]);
+  else if (weight === null && reps !== null && free.length) weight = num3(free[0]);
   const okW = weight !== null && weight >= 0 && weight < 1e3;
   const okR = reps !== null && reps >= 1 && reps < 1e3 && Number.isInteger(reps);
   return { weight_kg: okW ? Math.round(weight * 100) / 100 : null, reps: okR ? reps : null, rir };
-}
-
-// src/nutrition/suggest.ts
-var B = "breakfast";
-var L = "lunch";
-var D = "dinner";
-var S = "snack";
-var IDEAS = [
-  { id: "quark-beeren", name: "Magerquark mit Beeren", meals: [B, S], items: [["magerquark", 250, 125, 500, 125], ["beeren-tk", 100, 50, 200, 50], ["honig", 0, 0, 20, 10]] },
-  { id: "skyr-hafer", name: "Skyr mit Haferflocken und Banane", meals: [B, S], items: [["skyr", 300, 150, 450, 50], ["haferflocken", 50, 0, 100, 10], ["banane", 120, 0, 120, 120]] },
-  { id: "porridge", name: "Protein-Porridge", meals: [B], items: [["haferflocken", 60, 30, 120, 10], ["milch-15", 200, 100, 300, 50], ["whey", 30, 15, 60, 15], ["heidelbeeren", 125, 0, 125, 125]] },
-  { id: "porridge-vegan", insteadOf: "porridge", name: "Veganes Protein-Porridge", meals: [B], items: [["haferflocken", 60, 30, 120, 10], ["sojadrink", 200, 100, 300, 50], ["protein-vegan", 30, 15, 60, 15], ["beeren-tk", 100, 0, 200, 50]] },
-  { id: "ruehrei-brot", name: "R\xFChrei mit Brot und Tomate", meals: [B, D], items: [["ei", 165, 110, 275, 55], ["vollkornbrot", 100, 0, 150, 50], ["tomate", 160, 80, 160, 80]] },
-  { id: "eiklar-hafer", name: "Haferflocken-Pfannkuchen mit Eiklar", meals: [B, S], items: [["haferflocken", 60, 30, 120, 10], ["eiklar", 165, 99, 330, 33], ["banane", 120, 0, 120, 120]] },
-  { id: "huettenkaese-brot", name: "H\xFCttenk\xE4se-Brot mit Gurke", meals: [B, D, S], items: [["huettenkaese", 200, 100, 400, 100], ["vollkornbrot", 100, 0, 200, 50], ["gurke", 100, 100, 200, 100]] },
-  { id: "avocado-ei", name: "Avocadobrot mit Ei", meals: [B, L], items: [["vollkornbrot", 100, 50, 150, 50], ["avocado", 70, 35, 140, 35], ["ei", 110, 55, 220, 55]] },
-  { id: "haehnchen-reis", name: "H\xE4hnchen mit Reis und Brokkoli", meals: [L, D], items: [["haehnchenbrust", 200, 100, 350, 25], ["reis", 75, 0, 150, 25], ["brokkoli", 200, 200, 300, 100], ["olivenoel", 10, 0, 20, 5]] },
-  { id: "pute-suesskartoffel", name: "Pute mit S\xFC\xDFkartoffel und Paprika", meals: [L, D], items: [["putenbrust", 200, 100, 350, 25], ["suesskartoffel", 250, 0, 500, 50], ["paprika", 150, 150, 150, 50], ["olivenoel", 10, 0, 20, 5]] },
-  { id: "lachs-kartoffeln", name: "Lachs mit Kartoffeln und Spinat", meals: [L, D], items: [["lachs", 125, 125, 250, 25], ["kartoffeln", 250, 0, 500, 50], ["spinat", 150, 150, 300, 50]] },
-  { id: "kabeljau", name: "Kabeljau mit Kartoffeln und Gem\xFCse", meals: [L, D], items: [["kabeljau", 200, 150, 350, 25], ["kartoffeln", 250, 0, 500, 50], ["gemuesemischung", 200, 200, 300, 100], ["olivenoel", 5, 0, 15, 5]] },
-  { id: "bolognese", name: "Nudeln mit magerem Hack und Tomaten", meals: [L, D], items: [["nudeln", 80, 30, 150, 10], ["rinderhack-mager", 150, 100, 300, 25], ["tomate", 160, 160, 240, 80], ["zwiebel", 35, 35, 70, 35]] },
-  { id: "thunfisch-wrap", name: "Thunfisch-Wraps", meals: [L, D], items: [["wrap", 124, 62, 186, 62], ["thunfisch-dose", 150, 75, 300, 75], ["salat", 80, 40, 80, 40], ["frischkaese-light", 40, 0, 60, 20]] },
-  { id: "steak", name: "H\xFCftsteak mit Kartoffeln und Salat", meals: [L, D], items: [["rindersteak", 200, 150, 300, 25], ["kartoffeln", 250, 0, 500, 50], ["salat", 80, 80, 160, 80], ["olivenoel", 10, 0, 20, 5]] },
-  { id: "garnelen", name: "Garnelen mit Reis und Zucchini", meals: [L, D], items: [["garnelen", 200, 150, 350, 25], ["reis", 75, 0, 150, 25], ["zucchini", 250, 125, 250, 125], ["olivenoel", 10, 0, 20, 5]] },
-  { id: "chili", name: "Chili mit magerem Hack und Bohnen", meals: [L, D], items: [["rinderhack-mager", 125, 100, 250, 25], ["kidneybohnen", 125, 125, 250, 125], ["mais", 70, 0, 140, 70], ["tomate", 160, 160, 240, 80], ["reis", 0, 0, 100, 25]] },
-  { id: "tofu-reis", name: "Tofu-Pfanne mit Reis und Gem\xFCse", meals: [L, D], items: [["tofu", 200, 100, 400, 50], ["reis", 75, 0, 150, 25], ["gemuesemischung", 200, 200, 300, 100], ["rapsoel", 5, 0, 15, 5]] },
-  { id: "seitan-nudeln", name: "Seitan mit Nudeln und Paprika", meals: [L, D], items: [["seitan", 150, 100, 300, 25], ["nudeln", 80, 0, 150, 10], ["paprika", 150, 150, 300, 150], ["olivenoel", 5, 0, 15, 5]] },
-  { id: "linsen", name: "Linsen-Bowl mit Spinat und Reis", meals: [L, D], items: [["linsen-rot", 80, 50, 150, 10], ["reis", 50, 0, 100, 25], ["spinat", 150, 150, 300, 50], ["tomate", 80, 80, 160, 80]] },
-  { id: "quinoa-feta", name: "Quinoa-Salat mit Feta und Kichererbsen", meals: [L, D], items: [["quinoa", 60, 30, 120, 10], ["feta", 50, 50, 150, 50], ["kichererbsen", 120, 0, 240, 60], ["gurke", 100, 100, 200, 100], ["tomate", 80, 80, 160, 80]] },
-  { id: "kartoffel-quark", name: "Kartoffeln mit Kr\xE4uterquark", meals: [L, D], items: [["kartoffeln", 300, 150, 600, 50], ["magerquark", 250, 125, 500, 125], ["gurke", 100, 100, 200, 100]] },
-  { id: "omelett", name: "Omelett mit Feta und Spinat", meals: [B, L, D], items: [["ei", 165, 110, 330, 55], ["feta", 50, 0, 100, 25], ["spinat", 150, 150, 300, 50]] },
-  { id: "harzer", name: "Harzer K\xE4se mit Brot und Gurke", meals: [D, S], items: [["harzer", 100, 50, 200, 50], ["vollkornbrot", 100, 0, 150, 50], ["gurke", 100, 100, 200, 100]] },
-  { id: "tofu-brot", name: "R\xE4uchertofu-Brot mit Hummus", meals: [B, D, S], items: [["vollkornbrot", 100, 50, 200, 50], ["tofu-raeuchertofu", 90, 45, 175, 45], ["hummus", 20, 0, 60, 20], ["paprika", 150, 0, 150, 150]] },
-  { id: "shake", name: "Protein-Shake", meals: [S, B], items: [["whey", 30, 15, 60, 15], ["milch-15", 200, 0, 400, 100], ["banane", 0, 0, 120, 120]] },
-  { id: "shake-vegan", insteadOf: "shake", name: "Veganer Protein-Shake", meals: [S, B], items: [["protein-vegan", 30, 15, 60, 15], ["sojadrink", 200, 0, 400, 100], ["banane", 0, 0, 120, 120]] },
-  { id: "reiswaffeln", name: "Reiswaffeln mit H\xE4hnchenaufschnitt", meals: [S], items: [["reiswaffeln", 24, 8, 64, 8], ["haehnchenaufschnitt", 60, 30, 150, 15], ["frischkaese-light", 20, 0, 60, 20]] },
-  { id: "joghurt-nuesse", name: "Griechischer Joghurt mit Mandeln", meals: [B, S], items: [["griech-joghurt", 150, 100, 300, 50], ["mandeln", 15, 0, 45, 15], ["heidelbeeren", 125, 0, 125, 125]] },
-  { id: "apfel-erdnuss", name: "Apfel mit Erdnussbutter", meals: [S], items: [["apfel", 150, 150, 150, 150], ["erdnussbutter", 15, 15, 45, 15]] },
-  { id: "edamame", name: "Edamame", meals: [S], items: [["edamame", 150, 100, 300, 50]] },
-  { id: "pudding", name: "Proteinpudding mit Obst", meals: [S], items: [["protein-pudding", 200, 200, 400, 200], ["erdbeeren", 200, 0, 200, 100]] }
-];
-var MIN_OPEN_KCAL = 80;
-function costOf(t, g) {
-  const over = Math.max(0, t.kcal - g.kcal * 1.05) / g.kcal;
-  return Math.abs(t.kcal - g.kcal) / g.kcal + 2 * over + 1.3 * Math.max(0, g.p - t.protein_g) / Math.max(20, g.p) + 0.25 * Math.max(0, t.protein_g - g.p * 1.4) / Math.max(20, g.p) + 0.35 * Math.abs(t.carbs_g - g.c) / Math.max(40, g.c) + 0.45 * Math.abs(t.fat_g - g.f) / Math.max(20, g.f);
-}
-var range = (min, max, step) => {
-  const out = [];
-  for (let v = min; v <= max + 1e-6; v += step) out.push(v);
-  return out;
-};
-function portion(parts, g) {
-  const grams = parts.map((p) => p.start);
-  const totals = (x) => sumTotals(parts.map((p, i) => nutrientsForAmount(p.food, x[i])));
-  let cost = costOf(totals(grams), g);
-  for (let round3 = 0; round3 < 6; round3++) {
-    let better = false;
-    parts.forEach((p, i) => {
-      for (const o of p.options) {
-        if (o === grams[i]) continue;
-        const next = [...grams];
-        next[i] = o;
-        const c = costOf(totals(next), g);
-        if (c < cost - 1e-6) {
-          cost = c;
-          grams[i] = o;
-          better = true;
-        }
-      }
-    });
-    if (!better) break;
-  }
-  return { grams, cost, totals: totals(grams) };
-}
-function suggestMeals({ remaining, mealsLeft, meal, profile, own = [], limit = 5 }) {
-  if (remaining.kcal < MIN_OPEN_KCAL) return [];
-  const n = Math.max(1, mealsLeft);
-  const g = {
-    kcal: remaining.kcal / n,
-    p: Math.max(0, remaining.protein_g / n),
-    c: Math.max(0, remaining.carbs_g / n),
-    f: Math.max(0, remaining.fat_g / n)
-  };
-  const allowed = (f) => foodWarnings(f, profile).length === 0;
-  const out = [];
-  for (const idea of IDEAS) {
-    if (!idea.meals.includes(meal) || out.some((o) => o.id === idea.insteadOf)) continue;
-    const parts = idea.items.map(([slug, start, min, max, step]) => ({ food: FOOD_MAP[`builtin:${slug}`], start, options: range(min, max, step) }));
-    if (parts.some((p) => !p.food || !allowed(p.food))) continue;
-    const r = portion(parts, g);
-    out.push({ id: idea.id, name: idea.name, source: "idea", items: parts.map((p, i) => ({ food: p.food, grams: r.grams[i] })).filter((x) => x.grams > 0), totals: r.totals, cost: r.cost });
-  }
-  for (const f of own) {
-    const s = f.servings[0];
-    if (!s || !(s.grams > 0) || !(f.kcal_100 > 0) || !allowed(f)) continue;
-    const r = portion([{ food: f, start: s.grams, options: [0.5, 1, 1.5, 2].map((k) => Math.round(s.grams * k)) }], g);
-    out.push({ id: f.ref, name: f.name, source: "own", items: [{ food: f, grams: r.grams[0] }], totals: r.totals, cost: r.cost - 0.1 });
-  }
-  return out.sort((a, b) => a.cost - b.cost).slice(0, limit);
-}
-function mealsLeftByHour(hour) {
-  return hour < 10 ? 4 : hour < 13 ? 3 : hour < 17 ? 2 : 1;
 }
 
 // src/nutrition/shopping.ts
@@ -5936,6 +6031,7 @@ var PIECE = {
   kidneybohnen: [250, "Dose", "Dosen"],
   kichererbsen: [240, "Dose", "Dosen"]
 };
+var pieceGrams = (ref) => ref.startsWith("builtin:") ? PIECE[ref.slice(8)]?.[0] ?? null : null;
 var LIQUID = /milch|drink|saft|schorle|öl$|kefir/i;
 function shoppingAmount(item) {
   if (item.grams === null) return "";
@@ -6010,6 +6106,156 @@ function weekFromMeals(meals, today, expand) {
   }
   return out;
 }
+
+// src/nutrition/suggest.ts
+var B = "breakfast";
+var L = "lunch";
+var D = "dinner";
+var S = "snack";
+var IDEAS = [
+  { id: "quark-beeren", name: "Magerquark mit Beeren", meals: [B, S], items: [["magerquark", 250, 125, 500, 125], ["beeren-tk", 100, 50, 200, 50], ["honig", 0, 0, 20, 10]] },
+  { id: "skyr-hafer", name: "Skyr mit Haferflocken und Banane", meals: [B, S], items: [["skyr", 300, 150, 450, 50], ["haferflocken", 50, 0, 100, 10], ["banane", 120, 0, 120, 120]] },
+  { id: "porridge", name: "Protein-Porridge", meals: [B], items: [["haferflocken", 60, 30, 120, 10], ["milch-15", 200, 100, 300, 50], ["whey", 30, 15, 60, 15], ["heidelbeeren", 125, 0, 125, 125]] },
+  { id: "porridge-vegan", insteadOf: "porridge", name: "Veganes Protein-Porridge", meals: [B], items: [["haferflocken", 60, 30, 120, 10], ["sojadrink", 200, 100, 300, 50], ["protein-vegan", 30, 15, 60, 15], ["beeren-tk", 100, 0, 200, 50]] },
+  { id: "ruehrei-brot", name: "R\xFChrei mit Brot und Tomate", meals: [B, D], items: [["ei", 165, 110, 275, 55], ["vollkornbrot", 100, 0, 150, 50], ["tomate", 160, 80, 160, 80]] },
+  { id: "eiklar-hafer", name: "Haferflocken-Pfannkuchen mit Eiklar", meals: [B, S], items: [["haferflocken", 60, 30, 120, 10], ["eiklar", 165, 99, 330, 33], ["banane", 120, 0, 120, 120]] },
+  { id: "huettenkaese-brot", name: "H\xFCttenk\xE4se-Brot mit Gurke", meals: [B, D, S], items: [["huettenkaese", 200, 100, 400, 100], ["vollkornbrot", 100, 0, 200, 50], ["gurke", 100, 100, 200, 100]] },
+  { id: "avocado-ei", name: "Avocadobrot mit Ei", meals: [B, L], items: [["vollkornbrot", 100, 50, 150, 50], ["avocado", 70, 35, 140, 35], ["ei", 110, 55, 220, 55]] },
+  { id: "haehnchen-reis", name: "H\xE4hnchen mit Reis und Brokkoli", meals: [L, D], items: [["haehnchenbrust", 200, 100, 350, 25], ["reis", 75, 0, 150, 25], ["brokkoli", 200, 200, 300, 100], ["olivenoel", 10, 0, 20, 5]] },
+  { id: "pute-suesskartoffel", name: "Pute mit S\xFC\xDFkartoffel und Paprika", meals: [L, D], items: [["putenbrust", 200, 100, 350, 25], ["suesskartoffel", 250, 0, 500, 50], ["paprika", 150, 150, 150, 50], ["olivenoel", 10, 0, 20, 5]] },
+  { id: "lachs-kartoffeln", name: "Lachs mit Kartoffeln und Spinat", meals: [L, D], items: [["lachs", 125, 125, 250, 25], ["kartoffeln", 250, 0, 500, 50], ["spinat", 150, 150, 300, 50]] },
+  { id: "kabeljau", name: "Kabeljau mit Kartoffeln und Gem\xFCse", meals: [L, D], items: [["kabeljau", 200, 150, 350, 25], ["kartoffeln", 250, 0, 500, 50], ["gemuesemischung", 200, 200, 300, 100], ["olivenoel", 5, 0, 15, 5]] },
+  { id: "bolognese", name: "Nudeln mit magerem Hack und Tomaten", meals: [L, D], items: [["nudeln", 80, 30, 150, 10], ["rinderhack-mager", 150, 100, 300, 25], ["tomate", 160, 160, 240, 80], ["zwiebel", 35, 35, 70, 35]] },
+  { id: "thunfisch-wrap", name: "Thunfisch-Wraps", meals: [L, D], items: [["wrap", 124, 62, 186, 62], ["thunfisch-dose", 150, 75, 300, 75], ["salat", 80, 40, 80, 40], ["frischkaese-light", 40, 0, 60, 20]] },
+  { id: "steak", name: "H\xFCftsteak mit Kartoffeln und Salat", meals: [L, D], items: [["rindersteak", 200, 150, 300, 25], ["kartoffeln", 250, 0, 500, 50], ["salat", 80, 80, 160, 80], ["olivenoel", 10, 0, 20, 5]] },
+  { id: "garnelen", name: "Garnelen mit Reis und Zucchini", meals: [L, D], items: [["garnelen", 200, 150, 350, 25], ["reis", 75, 0, 150, 25], ["zucchini", 250, 125, 250, 125], ["olivenoel", 10, 0, 20, 5]] },
+  { id: "chili", name: "Chili mit magerem Hack und Bohnen", meals: [L, D], items: [["rinderhack-mager", 125, 100, 250, 25], ["kidneybohnen", 125, 125, 250, 125], ["mais", 70, 0, 140, 70], ["tomate", 160, 160, 240, 80], ["reis", 0, 0, 100, 25]] },
+  { id: "tofu-reis", name: "Tofu-Pfanne mit Reis und Gem\xFCse", meals: [L, D], items: [["tofu", 200, 100, 400, 50], ["reis", 75, 0, 150, 25], ["gemuesemischung", 200, 200, 300, 100], ["rapsoel", 5, 0, 15, 5]] },
+  { id: "seitan-nudeln", name: "Seitan mit Nudeln und Paprika", meals: [L, D], items: [["seitan", 150, 100, 300, 25], ["nudeln", 80, 0, 150, 10], ["paprika", 150, 150, 300, 150], ["olivenoel", 5, 0, 15, 5]] },
+  { id: "linsen", name: "Linsen-Bowl mit Spinat und Reis", meals: [L, D], items: [["linsen-rot", 80, 50, 150, 10], ["reis", 50, 0, 100, 25], ["spinat", 150, 150, 300, 50], ["tomate", 80, 80, 160, 80]] },
+  { id: "quinoa-feta", name: "Quinoa-Salat mit Feta und Kichererbsen", meals: [L, D], items: [["quinoa", 60, 30, 120, 10], ["feta", 50, 50, 150, 50], ["kichererbsen", 120, 0, 240, 60], ["gurke", 100, 100, 200, 100], ["tomate", 80, 80, 160, 80]] },
+  { id: "kartoffel-quark", name: "Kartoffeln mit Kr\xE4uterquark", meals: [L, D], items: [["kartoffeln", 300, 150, 600, 50], ["magerquark", 250, 125, 500, 125], ["gurke", 100, 100, 200, 100]] },
+  { id: "omelett", name: "Omelett mit Feta und Spinat", meals: [B, L, D], items: [["ei", 165, 110, 330, 55], ["feta", 50, 0, 100, 25], ["spinat", 150, 150, 300, 50]] },
+  { id: "harzer", name: "Harzer K\xE4se mit Brot und Gurke", meals: [D, S], items: [["harzer", 100, 50, 200, 50], ["vollkornbrot", 100, 0, 150, 50], ["gurke", 100, 100, 200, 100]] },
+  { id: "tofu-brot", name: "R\xE4uchertofu-Brot mit Hummus", meals: [B, D, S], items: [["vollkornbrot", 100, 50, 200, 50], ["tofu-raeuchertofu", 90, 45, 175, 45], ["hummus", 20, 0, 60, 20], ["paprika", 150, 0, 150, 150]] },
+  { id: "shake", name: "Protein-Shake", meals: [S, B], items: [["whey", 30, 15, 60, 15], ["milch-15", 200, 0, 400, 100], ["banane", 0, 0, 120, 120]] },
+  { id: "shake-vegan", insteadOf: "shake", name: "Veganer Protein-Shake", meals: [S, B], items: [["protein-vegan", 30, 15, 60, 15], ["sojadrink", 200, 0, 400, 100], ["banane", 0, 0, 120, 120]] },
+  { id: "reiswaffeln", name: "Reiswaffeln mit H\xE4hnchenaufschnitt", meals: [S], items: [["reiswaffeln", 24, 8, 64, 8], ["haehnchenaufschnitt", 60, 30, 150, 15], ["frischkaese-light", 20, 0, 60, 20]] },
+  { id: "joghurt-nuesse", name: "Griechischer Joghurt mit Mandeln", meals: [B, S], items: [["griech-joghurt", 150, 100, 300, 50], ["mandeln", 15, 0, 45, 15], ["heidelbeeren", 125, 0, 125, 125]] },
+  { id: "apfel-erdnuss", name: "Apfel mit Erdnussbutter", meals: [S], items: [["apfel", 150, 150, 150, 150], ["erdnussbutter", 15, 15, 45, 15]] },
+  { id: "edamame", name: "Edamame", meals: [S], items: [["edamame", 150, 100, 300, 50]] },
+  { id: "pudding", name: "Proteinpudding mit Obst", meals: [S], items: [["protein-pudding", 200, 200, 400, 200], ["erdbeeren", 200, 0, 200, 100]] }
+];
+var MIN_OPEN_KCAL = 80;
+function costOf(t, g) {
+  const over = Math.max(0, t.kcal - g.kcal * 1.05) / g.kcal;
+  return Math.abs(t.kcal - g.kcal) / g.kcal + 2 * over + 1.3 * Math.max(0, g.p - t.protein_g) / Math.max(20, g.p) + 0.25 * Math.max(0, t.protein_g - g.p * 1.4) / Math.max(20, g.p) + 0.35 * Math.abs(t.carbs_g - g.c) / Math.max(40, g.c) + 0.45 * Math.abs(t.fat_g - g.f) / Math.max(20, g.f);
+}
+var range = (min, max, step) => {
+  const out = [];
+  for (let v = min; v <= max + 1e-6; v += step) out.push(v);
+  return out;
+};
+function portion(parts, g) {
+  const grams = parts.map((p) => p.start);
+  const totals = (x) => sumTotals(parts.map((p, i) => nutrientsForAmount(p.food, x[i])));
+  let cost = costOf(totals(grams), g);
+  for (let round3 = 0; round3 < 6; round3++) {
+    let better = false;
+    parts.forEach((p, i) => {
+      for (const o of p.options) {
+        if (o === grams[i]) continue;
+        const next = [...grams];
+        next[i] = o;
+        const c = costOf(totals(next), g);
+        if (c < cost - 1e-6) {
+          cost = c;
+          grams[i] = o;
+          better = true;
+        }
+      }
+    });
+    if (!better) break;
+  }
+  return { grams, cost, totals: totals(grams) };
+}
+function targetOf(remaining, mealsLeft) {
+  const n = Math.max(1, mealsLeft);
+  return {
+    kcal: remaining.kcal / n,
+    p: Math.max(0, remaining.protein_g / n),
+    c: Math.max(0, remaining.carbs_g / n),
+    f: Math.max(0, remaining.fat_g / n)
+  };
+}
+function suggestMeals({ remaining, mealsLeft, meal, profile, own = [], limit = 5 }) {
+  if (remaining.kcal < MIN_OPEN_KCAL) return [];
+  const g = targetOf(remaining, mealsLeft);
+  const allowed = (f) => foodWarnings(f, profile).length === 0;
+  const out = [];
+  for (const idea of IDEAS) {
+    if (!idea.meals.includes(meal) || out.some((o) => o.id === idea.insteadOf)) continue;
+    const parts = idea.items.map(([slug, start, min, max, step]) => ({ food: FOOD_MAP[`builtin:${slug}`], start, options: range(min, max, step) }));
+    if (parts.some((p) => !p.food || !allowed(p.food))) continue;
+    const r = portion(parts, g);
+    out.push({ id: idea.id, name: idea.name, source: "idea", items: parts.map((p, i) => ({ food: p.food, grams: r.grams[i] })).filter((x) => x.grams > 0), totals: r.totals, cost: r.cost });
+  }
+  for (const f of own) {
+    const s = f.servings[0];
+    if (!s || !(s.grams > 0) || !(f.kcal_100 > 0) || !allowed(f)) continue;
+    const r = portion([{ food: f, start: s.grams, options: [0.5, 1, 1.5, 2].map((k) => Math.round(s.grams * k)) }], g);
+    out.push({ id: f.ref, name: f.name, source: "own", items: [{ food: f, grams: r.grams[0] }], totals: r.totals, cost: r.cost - 0.1 });
+  }
+  return out.sort((a, b) => a.cost - b.cost).slice(0, limit);
+}
+function dishAmounts(food, suggested, have) {
+  const piece = pieceGrams(food.ref);
+  const step = piece ? piece >= 140 ? piece / 2 : piece : suggested < 30 ? 5 : suggested < 100 ? 10 : suggested < 300 ? 25 : 50;
+  const [lo, hi] = food.kcal_100 < 45 ? [1, 1.5] : [0.5, 2];
+  const max = Math.min(have ?? Infinity, Math.max(step, suggested * hi));
+  const all = range(step, Math.max(step, max), step).filter((g) => g >= suggested * lo - step / 2 && g <= max);
+  const options = all.length ? all : [Math.min(have ?? step, Math.max(step, suggested))];
+  return { start: options.reduce((a, b) => Math.abs(b - suggested) < Math.abs(a - suggested) ? b : a), options };
+}
+function suggestFromStock({ stock, dishes, remaining, mealsLeft, meal, profile, limit = 5 }) {
+  if (remaining.kcal < MIN_OPEN_KCAL) return [];
+  const g = targetOf(remaining, mealsLeft);
+  const have = new Map(stock.map((s) => [s.food.ref, s]));
+  const ok = (ref) => have.has(ref) && foodWarnings(have.get(ref).food, profile).length === 0;
+  const out = [];
+  const add = (base, parts) => {
+    const r = portion(parts, g);
+    out.push({ ...base, items: parts.map((p, i) => ({ food: p.food, grams: r.grams[i] })).filter((x) => x.grams > 0), totals: r.totals, cost: r.cost });
+  };
+  for (const d of dishes) {
+    if (!d.meals.includes(meal) || !d.items.every((i) => ok(i.ref))) continue;
+    add(
+      { id: d.id, name: d.name, source: "fridge", steps: d.steps || void 0 },
+      d.items.map((i) => {
+        const s = have.get(i.ref);
+        return { food: s.food, ...dishAmounts(s.food, i.grams, s.grams) };
+      })
+    );
+  }
+  const same = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
+  const taken = out.map((o) => o.items.map((i) => i.food.ref));
+  for (const idea of IDEAS) {
+    if (!idea.meals.includes(meal)) continue;
+    const items = idea.items.map(([slug, ...x]) => ({ ref: `builtin:${slug}`, x })).filter((i) => ok(i.ref) || i.x[0] > 0);
+    if (!items.every((i) => ok(i.ref)) || taken.some((t) => same(t, items.map((i) => i.ref)))) continue;
+    const parts = items.map(({ ref, x: [start, min, max, step] }) => {
+      const s = have.get(ref);
+      const options = range(min, max, step).filter((v) => s.grams === null || v <= s.grams);
+      return { food: s.food, start: Math.min(start, options[options.length - 1] ?? 0), options };
+    });
+    if (parts.some((p) => !p.options.length)) continue;
+    add({ id: idea.id, name: idea.name, source: "idea" }, parts);
+  }
+  return out.sort((a, b) => a.cost - b.cost).slice(0, limit);
+}
+function mealsLeftByHour(hour) {
+  return hour < 10 ? 4 : hour < 13 ? 3 : hour < 17 ? 2 : 1;
+}
 export {
   ACTIVITIES,
   ACTIVITY_FACTORS,
@@ -6036,6 +6282,8 @@ export {
   FORM_EXERCISES,
   FORM_EXERCISE_MAP,
   FORM_FOR_EXERCISE,
+  FRIDGE_DISHES_SCHEMA,
+  FRIDGE_SCHEMA,
   GEMINI_API_BASE,
   GEMINI_FALLBACK_MODELS,
   GEMINI_TEXT_MODEL,
@@ -6056,6 +6304,8 @@ export {
   OFF_BASE,
   OFF_USER_AGENT,
   ObjectTracker,
+  PANTRY_CHOICES,
+  PANTRY_DEFAULT,
   PERIOD_DAYS,
   POSE_INDEX,
   PoseCtx,
@@ -6085,6 +6335,7 @@ export {
   ageFromBirthYear,
   aiBodyFat,
   aiCoachReply,
+  aiFridge,
   aiMealPhoto,
   aiWeeklyReportSections,
   alternativesFor,
@@ -6197,6 +6448,7 @@ export {
   parseOffProduct,
   parseSpokenSet,
   periodRange,
+  pieceGrams,
   planRemindersForDay,
   portionAmount,
   progressReps,
@@ -6212,6 +6464,7 @@ export {
   rirText,
   roundToIncrement,
   sanitizeBodyFat,
+  sanitizeFridge,
   sanitizeMealItems,
   searchActivities,
   searchExercises,
@@ -6234,8 +6487,10 @@ export {
   startOfWeek,
   statusUntil,
   stepsByDate,
+  stockKey,
   strengthChange,
   stripLocalFields,
+  suggestFromStock,
   suggestMeals,
   suggestProgression,
   suggestStepTarget,
@@ -6244,6 +6499,7 @@ export {
   summarizeGamification,
   summarizeSession,
   syncAll,
+  takeFromStock,
   techniqueOverview,
   techniqueSummary,
   timeToMinutes,
@@ -6268,6 +6524,7 @@ export {
   weightForReps,
   weightSummary,
   withExerciseCalories,
+  withPantry,
   workingSets,
   xpForDay,
   xpForLevel
