@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Pressable, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -7,6 +8,7 @@ import { Card } from '@/ui/Card';
 import { colors, spacing } from '@/ui/theme';
 import { useDB } from '@/data/store';
 import { useAuth } from '@/features/account';
+import { refreshAdmin } from '@/features/admin';
 import { DEV_TOOLS, loadDemoData } from '@/features/devtools';
 import { Button } from '@/ui/Button';
 import { confirm, notify } from '@/lib/dialog';
@@ -29,9 +31,16 @@ const ITEMS: { route: string; icon: keyof typeof Ionicons.glyphMap; title: strin
 /** only in a phone browser, not in the installed app */
 const INSTALL: (typeof ITEMS)[number] = { route: '/install', icon: 'phone-portrait-outline', title: 'Als App aufs Handy', sub: 'Icon auf den Home-Bildschirm legen', testID: 'settings-install' };
 
+/** only for the operator of the app */
+const USERS: (typeof ITEMS)[number] = { route: '/settings/users', icon: 'people-outline', title: 'Nutzer', sub: 'Wer Gymbuddy hat und nutzt', testID: 'settings-users' };
+
 export default function Settings() {
+  const isAdmin = useDB((s) => !!s.accountUserId && !!s.prefs.isAdmin);
   const email = useAuth((s) => s.email);
   const account = useDB((s) => s.accountUserId);
+  useEffect(() => {
+    void refreshAdmin();
+  }, [account]);
   return (
     <Screen title="Einstellungen" back testID="settings-screen">
       <Card padding={spacing.md}>
@@ -40,7 +49,7 @@ export default function Settings() {
         </Text>
       </Card>
       <Card padding={spacing.xs}>
-        {[...ITEMS, ...(canInstall() ? [INSTALL] : [])].map((it, i) => (
+        {[...(isAdmin ? [USERS] : []), ...ITEMS, ...(canInstall() ? [INSTALL] : [])].map((it, i) => (
           <Pressable key={it.route} testID={it.testID} onPress={() => router.push(it.route as never)} accessibilityRole="button" accessibilityLabel={it.title} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, borderTopWidth: i ? 1 : 0, borderTopColor: colors.border, opacity: pressed ? 0.7 : 1 })}>
             <Ionicons name={it.icon} size={22} color={colors.accent} />
             <View style={{ flex: 1 }}>

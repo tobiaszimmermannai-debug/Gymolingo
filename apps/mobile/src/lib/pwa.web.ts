@@ -23,7 +23,8 @@ export function installTarget(): InstallTarget {
   return { os: 'ios', inSafari, safari: iPad ? 'old' : !version || version >= 27 ? '27' : version === 26 ? '26' : 'old' };
 }
 
-const isInstalled = () => window.matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
+/** Opened from the home screen icon (not in a browser tab). */
+export const isInstalled = () => window.matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
 
 /** On a phone, in the browser, not yet opened from the home screen icon. */
 export const canInstall = () => !isInstalled() && installTarget().os !== 'other';

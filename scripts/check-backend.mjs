@@ -39,6 +39,7 @@ const checks = [
   ['Status-Meldungen', 'rpc', 'set_status', 'Update-SQL (supabase/updates/2026-09-30-status.sql)', { p_emoji: null, p_text: null }],
   ['Freunde einladen', 'rpc', 'my_invite_code', 'Update-SQL (supabase/updates/2026-09-30-invites.sql)'],
   ['Aktivitäten-Katalog', 'version', 2026093003, 'Update-SQL (supabase/updates/2026-09-30-activities.sql)'],
+  ['Nutzer-Übersicht', 'version', 2026122201, 'Update-SQL (supabase/updates/2026-12-22-admin-users.sql)'],
 ];
 let missing = 0;
 const results = [];

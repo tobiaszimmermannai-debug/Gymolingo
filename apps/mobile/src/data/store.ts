@@ -64,6 +64,8 @@ export interface DBState {
     inviteJoined?: { name: string; emoji: string } | null;
     /** home screen icon hint on Home dismissed or app installed (this browser) */
     installHidden?: boolean;
+    /** this account may open the user overview (checked again by the server) */
+    isAdmin?: boolean;
     /** own fun status ("🥤 Monster Zero White intus"); pending = not yet on the server */
     status?: { emoji: string; text: string; until: string | null; pending?: boolean } | null;
     /** camera form check: stored recordings (local only), voice, model accuracy, last choices */

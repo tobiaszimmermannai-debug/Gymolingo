@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
 import { completeOnboarding, mockGemini } from './helpers';
 
 /**
@@ -308,4 +309,43 @@ test('invite link / QR: a new user becomes a friend right after sign-up', async 
   await expect(a.getByTestId('invite-url')).not.toHaveText(link);
   await c.goto(link.replace(/^https?:\/\/[^/]+/, ''));
   await expect(c.getByTestId('invite-invalid')).toBeVisible();
+});
+
+test('user overview: only for the operator, shows accounts, device and activity', async ({ page, browser }) => {
+  const sql = (q: string) => execFileSync('psql', [process.env.DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres', '-X', '-q', '-v', 'ON_ERROR_STOP=1', '-c', q]);
+  const boss = `boss-${run}@example.com`;
+  await register(page, `Boss ${run}`, boss);
+
+  // somebody else: uses the app from the icon and logs something today
+  const b = await newPage(browser);
+  await b.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }));
+  await register(b, `Mia ${run}`, `mia-${run}@example.com`);
+  await syncNow(b);
+  await b.goto('/settings/privacy');
+  await expect(b.getByTestId('privacy-operator')).toContainText('Betreiber');
+
+  // without the entry in the database nobody gets in
+  await page.goto('/settings');
+  await expect(page.getByTestId('settings-profile')).toBeVisible();
+  await expect(page.getByTestId('settings-users')).toHaveCount(0);
+  await page.goto('/settings/users');
+  await expect(page.getByTestId('users-error')).toContainText('nur der Betreiber');
+
+  sql(`insert into private.app_admins (user_id) select id from auth.users where email = '${boss}'`);
+  try {
+    await page.goto('/settings');
+    await page.getByTestId('settings-users').click();
+    const mia = page.getByTestId('user-row').filter({ hasText: `Mia ${run}` });
+    await expect(mia).toContainText('gerade online');
+    await expect(mia).toContainText('App installiert (iPhone), seit ');
+    await expect(mia).toContainText('An 1 von 30 Tagen etwas eingetragen');
+    const me = page.getByTestId('user-row').filter({ hasText: `Boss ${run} (du)` });
+    await expect(me).toContainText('Nur im Browser (iPhone), seit ');
+    if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/users.png` });
+  } finally {
+    sql(`delete from private.app_admins where user_id = (select id from auth.users where email = '${boss}')`);
+  }
+  // the menu entry disappears again, too
+  await page.goto('/settings');
+  await expect(page.getByTestId('settings-users')).toHaveCount(0);
 });

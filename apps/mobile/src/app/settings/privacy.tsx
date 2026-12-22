@@ -38,6 +38,9 @@ export default function PrivacySettings() {
           <ToggleRow label="Fortschrittsbilder" value={p.share_photos} onChange={(v) => savePrivacy({ share_photos: v })} />
         </Card>
       </Section>
+      <Text variant="small" tone="muted" testID="privacy-operator">
+        Der Betreiber der App sieht in einer Übersicht, wer ein Konto hat und seit wann, das Gerät (iPhone, Android oder Computer), ob die App installiert ist und an wie vielen Tagen etwas eingetragen wurde. „Zuletzt online“ sieht er nur, wenn du es teilst. Gewicht, Mahlzeiten und Fotos stehen dort nicht.
+      </Text>
     </Screen>
   );
 }

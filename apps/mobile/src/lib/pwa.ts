@@ -7,4 +7,5 @@ export type InstallTarget = { os: PhoneOS; safari: SafariLayout; inSafari: boole
 export function registerServiceWorker() {}
 export const installTarget = (): InstallTarget => ({ os: 'other', safari: '27', inSafari: false });
 export const canInstall = () => false;
+export const isInstalled = () => true;
 export const useInstallPrompt = (): (() => Promise<boolean>) | null => null;

@@ -37,6 +37,7 @@ import { refreshAiKeyStatus, refreshSharedKey } from '@/lib/ai';
 import { refreshFriendsActivity, touchLastSeen } from './presence';
 import { syncStatus } from './status';
 import { acceptPendingInvite } from './invite';
+import { refreshAdmin } from './admin';
 
 export function AppBootstrap() {
   const onboarded = useDB((s) => !!s.tables.athlete_profiles[s.userId]?.onboarding_completed);
@@ -64,6 +65,7 @@ function useAutoSync() {
     };
     run();
     void refreshAiKeyStatus();
+    void refreshAdmin();
     const interval = setInterval(run, 5 * 60 * 1000);
     const sub = AppState.addEventListener('change', (st) => st === 'active' && run());
     let wasOffline = false;
