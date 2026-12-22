@@ -3,7 +3,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import type { ComponentProps } from 'react';
 import type { Tabs } from 'expo-router/js-tabs';
-import { colors, fonts, radius } from './theme';
+import { colors, fonts } from './theme';
 import { Text } from './Text';
 import { haptic } from '@/lib/haptics';
 
@@ -12,13 +12,13 @@ type BottomTabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tab
 const ICONS: Record<string, [keyof typeof Ionicons.glyphMap, keyof typeof Ionicons.glyphMap]> = {
   index: ['home', 'home-outline'],
   training: ['barbell', 'barbell-outline'],
-  camera: ['scan', 'scan'],
+  camera: ['videocam', 'videocam-outline'],
   nutrition: ['restaurant', 'restaurant-outline'],
   progress: ['stats-chart', 'stats-chart-outline'],
   community: ['people', 'people-outline'],
 };
 
-/** Every tab has the same box: 44×28 icon slot + one label line, so all labels share one baseline. */
+/** Every tab looks the same: 44×28 icon slot + one label line; only the open tab is filled and blue. */
 export function TabBar({ state, descriptors, navigation }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
   return (
@@ -42,8 +42,6 @@ export function TabBar({ state, descriptors, navigation }: BottomTabBarProps) {
           const focused = state.index === index;
           const label = descriptors[route.key]?.options.title ?? route.name;
           const [on, off] = ICONS[route.name] ?? ['ellipse', 'ellipse-outline'];
-          const camera = route.name === 'camera';
-          const tint = focused ? (camera ? colors.onAccent : colors.text) : colors.textMuted;
           return (
             <Pressable
               key={route.key}
@@ -52,23 +50,14 @@ export function TabBar({ state, descriptors, navigation }: BottomTabBarProps) {
               accessibilityState={{ selected: focused }}
               accessibilityLabel={label}
               onPress={() => {
-                haptic(camera ? 'medium' : 'light');
+                haptic('light');
                 const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
                 if (!focused && !event.defaultPrevented) navigation.navigate(route.name);
               }}
               style={({ pressed }) => ({ flex: 1, minWidth: 0, alignItems: 'center', gap: 2, paddingVertical: 2, opacity: pressed ? 0.6 : 1 })}
             >
-              <View
-                style={{
-                  width: 44,
-                  height: 28,
-                  borderRadius: radius.md,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  backgroundColor: camera ? (focused ? colors.accent : colors.surface3) : 'transparent',
-                }}
-              >
-                <Ionicons name={focused ? on : off} size={camera ? 18 : 21} color={camera && !focused ? colors.text : focused && !camera ? colors.accent : tint} />
+              <View style={{ width: 44, height: 28, alignItems: 'center', justifyContent: 'center' }}>
+                <Ionicons name={focused ? on : off} size={21} color={focused ? colors.accent : colors.textMuted} />
               </View>
               <Text numberOfLines={1} maxFontSizeMultiplier={1.15} style={{ fontFamily: focused ? fonts.semibold : fonts.medium, fontSize: 11, lineHeight: 14 }} color={focused ? colors.text : colors.textMuted}>
                 {label}

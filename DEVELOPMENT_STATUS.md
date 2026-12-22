@@ -157,7 +157,7 @@ Letzte Aktualisierung: 2026-09-30
 - Web persistiert sofort (IndexedDB), nativ mit 150 ms Debounce + Flush bei App-Wechsel.
 - Demo-Daten (`generateDemoData`, 12 Wochen, deterministisch) für visuelle QA: `EXPO_PUBLIC_DEV_TOOLS=true` oder `npm run db:seed-demo`.
 
-- UI-Überarbeitung (Nutzerwunsch 21.12., „unten ungleich, sieht nach AI slop aus“): Tab-Leiste mit gleichen Feldern (Icon-Slot 44×28 + eine Label-Zeile, gemeinsame Grundlinie), Kamera-Tab ohne erhöhten Leuchtknopf, Leiste deckend. Keine Glows, flache Flächen, gruppierte Listen (`ui/List.tsx`) statt Kartenstapel. Radien: Karten 14, Buttons/Eingaben 10, Sheets 20, Chips Pill. Kamera-Tab neu: aktuelle Übung + „Kamera starten“, Übungsliste, Aufnahmen, Einstellungen als Liste; Legende und lange Erklärtexte entfernt.
+- UI-Überarbeitung (Nutzerwunsch 21.12., „unten ungleich, sieht nach AI slop aus“): Tab-Leiste mit gleichen Feldern (Icon-Slot 44×28 + eine Label-Zeile, gemeinsame Grundlinie), Kamera-Tab ohne erhöhten Leuchtknopf, Leiste deckend. Seit 22.12. ohne eigene Füllfläche: Umriss-Kamera wie die anderen Tabs, blau und gefüllt nur wenn offen (wirkte sonst dauerhaft aktiv). Keine Glows, flache Flächen, gruppierte Listen (`ui/List.tsx`) statt Kartenstapel. Radien: Karten 14, Buttons/Eingaben 10, Sheets 20, Chips Pill. Kamera-Tab neu: aktuelle Übung + „Kamera starten“, Übungsliste, Aufnahmen, Einstellungen als Liste; Legende und lange Erklärtexte entfernt.
 
 ## Letzter erfolgreich getesteter Stand
 - Stand „Kamera-Form-Check": core 169/169, DB 83/83, Edge 38/38, E2E lokal 22/22, E2E Backend 6/6, Typecheck grün.
