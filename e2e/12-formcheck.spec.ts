@@ -19,7 +19,7 @@ test('camera tab: squats counted and graded, +/- correction, countdown, 2 record
   await completeOnboarding(page);
   await page.getByTestId('tab-camera').click();
   await expect(page.getByTestId('camera-screen')).toBeVisible();
-  await expect(page.getByTestId('camera-recordings-count')).toHaveText('max. 3 pro Übung');
+  await expect(page.getByTestId('camera-max-value')).toHaveText('3');
 
   // keep at most 2 recordings per exercise, 3 s countdown before recording
   await page.getByTestId('camera-max-minus').click();
@@ -71,25 +71,61 @@ test('camera tab: squats counted and graded, +/- correction, countdown, 2 record
   await expect(page.getByTestId('summary-sheet')).toContainText('Wdh.');
   await page.getByTestId('summary-done').click();
   await expect(page.getByTestId('camera-screen')).toBeVisible();
-  await expect(page.getByTestId('camera-group')).toHaveCount(1);
-  await expect(page.getByTestId('camera-group-count')).toHaveText('2/2');
   await expect(page.getByTestId('camera-recording')).toHaveCount(2);
 
-  // play and delete one in the player
-  await page.getByTestId('camera-recording').first().click();
+  // gallery: both videos of today, select one and share it: only the video file, with a type every app accepts
+  await page.evaluate(() => {
+    const w = window as unknown as { shared: { name: string; type: string; size: number; keys: string[] }[] };
+    w.shared = [];
+    Object.defineProperty(navigator, 'canShare', { configurable: true, value: () => true });
+    Object.defineProperty(navigator, 'share', { configurable: true, value: async (d: ShareData) => void w.shared.push({ name: d.files![0]!.name, type: d.files![0]!.type, size: d.files![0]!.size, keys: Object.keys(d) }) });
+  });
+  const shared = () => page.evaluate(() => (window as unknown as { shared: { name: string; type: string; size: number; keys: string[] }[] }).shared);
+  await page.getByTestId('camera-gallery-top').click();
+  await expect(page.getByTestId('gallery-day')).toHaveCount(1);
+  await expect(page.getByTestId('gallery-screen')).toContainText('Heute');
+  await expect(page.getByTestId('gallery-recording')).toHaveCount(2);
+  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/gallery-real.png` });
+  await page.getByTestId('gallery-select').click();
+  await page.getByTestId('gallery-recording').first().click();
+  await expect(page.getByTestId('gallery-screen')).toContainText('1 ausgewählt');
+  await page.getByTestId('gallery-share').click();
+  await expect.poll(async () => (await shared()).length).toBe(1);
+  const first = (await shared())[0]!;
+  expect(first.name).toMatch(/^gymbuddy-[a-z0-9-]+-\d{4}-\d\d-\d\d\.(mp4|webm)$/);
+  expect(first.type).toMatch(/^video\/(mp4|webm)$/);
+  expect(first.size).toBeGreaterThan(1000);
+  expect(first.keys).toEqual(['files']);
+  await page.getByTestId('gallery-select').click();
+
+  // play, share and delete one in the player
+  await page.getByTestId('gallery-recording').first().click();
   await expect(page.getByTestId('recording-screen')).toBeVisible();
   const width = await page.locator('video[data-testid="recording-video"]').evaluate(async (v: HTMLVideoElement) => {
     if (v.readyState < 1) await new Promise((r) => v.addEventListener('loadedmetadata', r, { once: true }));
     return v.videoWidth;
   });
   expect(width).toBeGreaterThan(0);
+  await page.getByTestId('recording-share').click();
+  await expect.poll(async () => (await shared()).length).toBe(2);
+  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/share-player.png`, fullPage: true });
+  // a browser without file sharing saves the video instead
+  await page.evaluate(() => Object.defineProperty(navigator, 'canShare', { configurable: true, value: () => false }));
+  page.once('dialog', (d) => d.accept());
+  const download = page.waitForEvent('download');
+  await page.getByTestId('recording-share').click();
+  expect((await download).suggestedFilename()).toMatch(/^gymbuddy-/);
   page.once('dialog', (d) => d.accept());
   await page.getByTestId('recording-delete').click();
-  await expect(page.getByTestId('camera-group-count')).toHaveText('1/2');
+  await expect(page.getByTestId('gallery-recording')).toHaveCount(1);
 
-  // and the other one straight from the list
+  // and the other one straight from the gallery
   page.once('dialog', (d) => d.accept());
-  await page.getByTestId('camera-recording-delete').click();
+  await page.getByTestId('gallery-select').click();
+  await page.getByTestId('gallery-recording').click();
+  await page.getByTestId('gallery-delete').click();
+  await expect(page.getByTestId('gallery-empty')).toBeVisible();
+  await page.getByTestId('back-button').last().click();
   await expect(page.getByTestId('camera-recording')).toHaveCount(0);
 });
 

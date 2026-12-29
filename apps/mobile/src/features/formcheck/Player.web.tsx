@@ -12,6 +12,7 @@ import { colors, radius, spacing } from '@/ui/theme';
 import { confirm } from '@/lib/dialog';
 import { deleteRecording, getRecordingBlob, listRecordings, type RecordingMeta } from './recordings.web';
 import { recordingGroup } from './recordingGroup';
+import { shareRecordings } from './shareRecording.web';
 import { STATUS_COLORS } from './settings';
 
 export function RecordingPlayer({ id }: { id: string }) {
@@ -45,9 +46,6 @@ export function RecordingPlayer({ id }: { id: string }) {
     };
   }, [id]);
 
-  const ext = meta?.mimeType.includes('mp4') ? 'mp4' : 'webm';
-  const fileName = meta ? `gymbuddy-${meta.exercise}-${meta.createdAt.slice(0, 10)}.${ext}` : 'aufnahme';
-
   const trimmed = !!meta && (meta.trimStartMs !== undefined || meta.trimEndMs !== undefined);
   const onlyReps = trimmed && part === 'reps';
   const startS = (meta?.trimStartMs ?? 0) / 1000;
@@ -76,20 +74,6 @@ export function RecordingPlayer({ id }: { id: string }) {
       v.removeEventListener('timeupdate', onTime);
     };
   }, [url, onlyReps, startS, endS]);
-
-  const share = async () => {
-    if (!blob) return;
-    const file = new File([blob], fileName, { type: blob.type });
-    const nav = navigator as Navigator & { canShare?: (d: { files: File[] }) => boolean };
-    if (nav.canShare?.({ files: [file] })) {
-      await navigator.share({ files: [file], title: 'Form-Check' }).catch(() => undefined);
-      return;
-    }
-    const a = document.createElement('a');
-    a.href = url ?? '';
-    a.download = fileName;
-    a.click();
-  };
 
   return (
     <Screen title={meta ? meta.label ?? FORM_EXERCISE_MAP[meta.exercise]?.label ?? 'Aufnahme' : 'Aufnahme'} subtitle={meta ? new Date(meta.createdAt).toLocaleString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : undefined} back testID="recording-screen">
@@ -132,8 +116,13 @@ export function RecordingPlayer({ id }: { id: string }) {
               </Card>
             ))}
           </Row>
+          <View style={{ gap: spacing.xs }}>
+            <Button title="Video teilen" icon="share-outline" onPress={() => void shareRecordings([meta], blob)} testID="recording-share" />
+            <Text variant="small" tone="secondary">
+              Per WhatsApp, Instagram, Nachricht oder in deine Fotos sichern.{trimmed ? ' Geteilt wird das ganze Video.' : ''}
+            </Text>
+          </View>
           {others > 0 && <Button title="Mit anderer Aufnahme vergleichen" icon="copy-outline" variant="secondary" onPress={() => router.push(`/camera/compare?item=${encodeURIComponent(recordingGroup(meta))}&id=${id}`)} testID="recording-compare" />}
-          <Button title="Teilen oder speichern" icon="share-outline" onPress={share} testID="recording-share" />
           <Button
             title="Aufnahme löschen"
             icon="trash-outline"
@@ -146,7 +135,7 @@ export function RecordingPlayer({ id }: { id: string }) {
             }}
           />
           <Text variant="small" tone="muted">
-            Gespeichert nur auf diesem Gerät, nie auf dem Server.
+            Gespeichert nur auf diesem Gerät, nie auf dem Server. Andere sehen das Video nur, wenn du es teilst.
           </Text>
         </>
       )}

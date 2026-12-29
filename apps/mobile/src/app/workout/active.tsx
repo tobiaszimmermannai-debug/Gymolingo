@@ -257,6 +257,7 @@ function ExerciseBlock({
 }) {
   const [showWhy, setShowWhy] = useState(false);
   const [sheet, setSheet] = useState<null | 'voice' | 'busy'>(null);
+  const [deleting, setDeleting] = useState(false);
   const base: ProgressionSuggestion | null = useMemo(() => (config ? suggestionFor(config, sessionId) : null), [config?.exercise.id, sessionId, config?.rep_min, config?.rep_max]);
   const suggestion = base && config ? adjustForReadiness(base, readiness, config) : base;
   const adjusted = suggestion !== base;
@@ -276,6 +277,18 @@ function ExerciseBlock({
     const plan = exercise ? warmupSets(exercise, goal) : [];
     const next = plan.find((w) => w.weight_kg > (last?.weight_kg ?? -1)) ?? { weight_kg: last?.weight_kg ?? 0, reps: last?.reps ?? 8 };
     insertWarmups(sessionId, exerciseId, [next]);
+  };
+
+  /** open sets go right away, finished ones and the last one only after asking */
+  const deleteSet = async (s: WorkoutSet) => {
+    const name = exercise?.name ?? 'Übung';
+    if (sets.length === 1) {
+      if (await confirm('Übung entfernen?', `Das ist der letzte Satz. ${name} wird aus diesem Training entfernt.`, 'Entfernen', true)) removeExerciseFromSession(sessionId, exerciseId);
+      return;
+    }
+    if (s.completed && !(await confirm(`${labelOf(s)} löschen?`, `${formatKg(s.weight_kg)} × ${s.reps} ist schon abgehakt.`, 'Löschen', true))) return;
+    removeSet(s.id);
+    haptic('light');
   };
 
   const applyIt = () => {
@@ -388,13 +401,18 @@ function ExerciseBlock({
       {sets.map((s) => {
         const wIndex = working.indexOf(s);
         const prev = s.set_type === 'warmup' ? lastSets.filter((x) => x.set_type === 'warmup')[sets.filter((x) => x.set_type === 'warmup').indexOf(s)] : lastWorking[wIndex];
-        return <SetRow key={s.id} set={s} label={s.set_type === 'working' ? String(wIndex + 1) : SET_TYPE_LABEL[s.set_type]} prev={prev} onComplete={() => onComplete(s)} />;
+        return <SetRow key={s.id} set={s} label={s.set_type === 'working' ? String(wIndex + 1) : SET_TYPE_LABEL[s.set_type]} prev={prev} deleting={deleting} onDelete={() => void deleteSet(s)} onComplete={() => onComplete(s)} />;
       })}
       <Row style={{ marginTop: spacing.sm }} gap={6}>
         <Button testID={`add-set-${exerciseId}`} title="Satz" icon="add" size="sm" variant="secondary" onPress={() => addSet(sessionId, exerciseId)} style={{ flex: 1 }} />
         <Button testID={`add-warmup-${exerciseId}`} title="Aufwärmen" icon="add" size="sm" variant="secondary" onPress={() => addWarmup()} style={{ flex: 1.35 }} />
         <Button testID={`busy-${exerciseId}`} title="Besetzt" size="sm" variant="secondary" disabled={!exercise || !nextSet} onPress={() => setSheet('busy')} style={{ flex: 1 }} />
       </Row>
+      <Pressable testID={`delete-sets-${exerciseId}`} onPress={() => setDeleting((d) => !d)} hitSlop={6} accessibilityRole="button" style={({ pressed }) => ({ alignSelf: 'center', marginTop: spacing.sm, paddingHorizontal: spacing.md, paddingVertical: 6, opacity: pressed ? 0.7 : 1 })}>
+        <Text variant="smallMedium" tone={deleting ? 'accent' : 'secondary'}>
+          {deleting ? 'Fertig' : 'Sätze löschen'}
+        </Text>
+      </Pressable>
 
       <VoiceSheet
         visible={sheet === 'voice'}
@@ -413,7 +431,7 @@ function ExerciseBlock({
   );
 }
 
-function SetRow({ set, label, prev, onComplete }: { set: WorkoutSet; label: string; prev?: WorkoutSet; onComplete: () => void }) {
+function SetRow({ set, label, prev, deleting, onDelete, onComplete }: { set: WorkoutSet; label: string; prev?: WorkoutSet; deleting: boolean; onDelete: () => void; onComplete: () => void }) {
   const [w, setW] = useState(formatNumberDE(set.weight_kg, 2).replace(/\./g, ''));
   const [r, setR] = useState(String(set.reps));
   const focusW = useRef(false);
@@ -460,7 +478,7 @@ function SetRow({ set, label, prev, onComplete }: { set: WorkoutSet; label: stri
       testID={`set-row-${set.id}`}
       style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 5, paddingHorizontal: 4, marginTop: 2, borderRadius: radius.sm, backgroundColor: set.completed ? colors.accentSofter : 'transparent' }}
     >
-      <Pressable onPress={cycleType} onLongPress={() => removeSet(set.id)} style={{ width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface2 }} accessibilityRole="button" accessibilityLabel={`Satztyp ändern (lange drücken: löschen)`}>
+      <Pressable onPress={cycleType} onLongPress={onDelete} style={{ width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface2 }} accessibilityRole="button" accessibilityLabel={`Satztyp ändern (lange drücken: löschen)`}>
         <Text variant="smallMedium" tone={set.set_type === 'working' ? 'default' : 'warning'}>
           {label}
         </Text>
@@ -503,6 +521,11 @@ function SetRow({ set, label, prev, onComplete }: { set: WorkoutSet; label: stri
           {set.rir === null ? '–' : set.rir >= 5 ? '5+' : formatNumberDE(set.rir, 0)}
         </Text>
       </Pressable>
+      {deleting ? (
+        <Pressable testID={`delete-set-${set.id}`} onPress={onDelete} style={{ width: 40, height: 36, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.dangerSoft }} accessibilityRole="button" accessibilityLabel="Satz löschen">
+          <Ionicons name="trash-outline" size={18} color={colors.danger} />
+        </Pressable>
+      ) : (
       <Pressable
         testID={`complete-${set.id}`}
         onPress={() => {
@@ -517,6 +540,7 @@ function SetRow({ set, label, prev, onComplete }: { set: WorkoutSet; label: stri
       >
         <Ionicons name={beatTarget ? 'trophy' : 'checkmark'} size={20} color={set.completed ? colors.onAccent : colors.textMuted} />
       </Pressable>
+      )}
     </View>
   );
 }

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { View, Pressable } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -10,8 +11,8 @@ import { ProgressRing } from '@/ui/ProgressRing';
 import { ProgressBar } from '@/ui/ProgressBar';
 import { colors, radius, spacing } from '@/ui/theme';
 import { useTodayState } from '@/features/today';
-import { startWorkoutForDay } from '@/features/workoutStart';
-import { useExerciseLookup, useRows } from '@/data/hooks';
+import { StartSheet } from '@/features/workout/StartSheet';
+import { useRows } from '@/data/hooks';
 import { BADGE_MAP } from '@gymolingo/core';
 import { SyncBadge } from '@/features/SyncBadge';
 import { DailyBriefing } from '@/features/DailyBriefing';
@@ -25,8 +26,8 @@ const TASK_ICONS: Record<string, IconName> = { workout: 'barbell-outline', nutri
 
 export default function Home() {
   const t = useTodayState();
-  const lookup = useExerciseLookup();
   const p = t.profile;
+  const [starting, setStarting] = useState(false);
   const w = weightSummary(t.data.weights, t.today);
   const kcalPct = p.calorie_target ? t.nutrition.totals.kcal / p.calorie_target : 0;
   const streakKinds: StreakKind[] = ['training', 'nutrition', 'protein', 'steps', 'checkin', ...(p.weight_tracking_enabled ? (['weight'] as StreakKind[]) : [])];
@@ -176,16 +177,15 @@ export default function Home() {
               title={t.isTrainingDay ? 'Training starten' : 'Trotzdem trainieren'}
               variant={t.isTrainingDay ? 'primary' : 'secondary'}
               icon="play"
-              onPress={() => {
-                startWorkoutForDay(t.nextDay!.day.name, t.nextDay!.day.id, t.nextDay!.exercises, lookup);
-                router.push('/workout/active');
-              }}
+              onPress={() => setStarting(true)}
             />
           ) : (
             <Button title="Trainingsplan erstellen" variant="secondary" icon="add" onPress={() => router.push('/training')} />
           )}
         </View>
       </Card>
+
+      <StartSheet visible={starting} onClose={() => setStarting(false)} nextDayId={t.nextDay?.day.id ?? null} />
 
       {/* Steps + weight */}
       <Row style={{ alignItems: 'stretch' }}>

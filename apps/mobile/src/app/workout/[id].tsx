@@ -6,11 +6,11 @@ import { formatDateDE, formatDuration, formatKg, formatNumberDE, sessionPRs, sum
 import { Screen, Row, Section } from '@/ui/Screen';
 import { Text } from '@/ui/Text';
 import { Card } from '@/ui/Card';
-import { Button } from '@/ui/Button';
+import { Button, IconButton } from '@/ui/Button';
 import { parseDecimal } from '@/ui/Input';
 import { colors, fonts, radius, spacing } from '@/ui/theme';
 import { useExerciseLookup, useRow, useRows } from '@/data/hooks';
-import { deleteSession, updateSet } from '@/data/actions';
+import { deleteSession, removeSet, updateSet } from '@/data/actions';
 import { confirm } from '@/lib/dialog';
 
 const PR_LABEL = { weight: 'Höchstes Gewicht', e1rm: 'Bestes geschätztes 1RM', reps: 'Meiste Wiederholungen', volume: 'Volumen' } as const;
@@ -78,7 +78,7 @@ export default function WorkoutDetail() {
             <Text variant="h3">{lookup(exId)?.name ?? 'Übung'}</Text>
             {exSets.map((s, i) =>
               editing ? (
-                <EditSetRow key={s.id} set={s} index={i} />
+                <EditSetRow key={s.id} set={s} index={i} canDelete={mine.length > 1} />
               ) : (
                 <Row key={s.id} style={{ paddingVertical: 3 }}>
                   <Text variant="small" tone="muted" style={{ width: 24 }}>
@@ -127,7 +127,7 @@ function Stat({ label, value }: { label: string; value: string }) {
   );
 }
 
-function EditSetRow({ set, index }: { set: WorkoutSet; index: number }) {
+function EditSetRow({ set, index, canDelete }: { set: WorkoutSet; index: number; canDelete: boolean }) {
   const [w, setW] = useState(String(set.weight_kg).replace('.', ','));
   const [r, setR] = useState(String(set.reps));
   const [rir, setRir] = useState(set.rir === null ? '' : String(set.rir));
@@ -151,6 +151,19 @@ function EditSetRow({ set, index }: { set: WorkoutSet; index: number }) {
       <Text tone="muted">×</Text>
       <TextInput value={r} onChangeText={setR} onBlur={commit} keyboardType="number-pad" style={style} accessibilityLabel="Wiederholungen" />
       <TextInput value={rir} onChangeText={setRir} onBlur={commit} keyboardType="decimal-pad" placeholder="RIR" placeholderTextColor={colors.textMuted} style={style} accessibilityLabel="RIR" />
+      {canDelete && (
+        <IconButton
+          icon="trash-outline"
+          size={34}
+          color={colors.danger}
+          background="transparent"
+          accessibilityLabel="Satz löschen"
+          testID={`delete-set-${set.id}`}
+          onPress={async () => {
+            if (await confirm('Satz löschen?', `${formatKg(set.weight_kg)} × ${set.reps} wird gelöscht. Rekorde und Statistiken werden neu berechnet.`, 'Löschen', true)) removeSet(set.id);
+          }}
+        />
+      )}
     </Row>
   );
 }
