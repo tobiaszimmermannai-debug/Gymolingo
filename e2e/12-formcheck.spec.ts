@@ -130,12 +130,14 @@ test('camera tab: squats counted and graded, +/- correction, countdown, 2 record
 });
 
 test('real pose model loads from the app and runs on the camera image', async ({ page }) => {
+  // two models without a GPU: slow in CI, fast on a phone
+  test.setTimeout(180_000);
   await completeOnboarding(page);
   await page.goto('/camera/live?item=squat');
   await expect(page.getByTestId('live-screen')).toBeVisible();
   // model + runtime come from /mediapipe in the app; the fake camera shows no person
-  await expect(page.getByTestId('live-loading')).toHaveCount(0, { timeout: 60_000 });
-  await expect(page.getByTestId('live-status')).toContainText('Nicht erkannt', { timeout: 20_000 });
+  await expect(page.getByTestId('live-loading')).toHaveCount(0, { timeout: 90_000 });
+  await expect(page.getByTestId('live-status')).toContainText('Nicht erkannt', { timeout: 60_000 });
   await expect(page.getByTestId('live-cue')).toContainText('Ganzen Körper ins Bild');
 });
 

@@ -153,7 +153,7 @@ export default function CameraTab() {
               testIDPrefix="camera-accuracy"
             />
             <Text variant="small" tone="secondary">
-              Schnell ist für ältere Handys. Die Auswertung läuft nur auf deinem Gerät.
+              Genau prüft laufend mit einem zweiten Modell, ob wirklich dein Körper verfolgt wird und nicht Rack oder Stange. Beim ersten Mal lädt es etwa 40 MB. Schnell ist für ältere Handys, ohne diese Prüfung.
             </Text>
           </View>
         </List>

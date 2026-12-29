@@ -140,6 +140,8 @@ export function LiveView({ initialItem, workout }: { initialItem: string; workou
   const label = choiceName(item);
   const [facing, setFacing] = useState<'user' | 'environment'>(settings.facing);
   const [cam, setCam] = useState<CamState>('starting');
+  /** points found, but not confirmed as a body (rack, bar, bench) */
+  const [unsure, setUnsure] = useState(false);
   const [model, setModel] = useState<'loading' | 'ready' | 'error'>('loading');
   const [fb, setFb] = useState<FormFeedback | null>(null);
   const [reps, setReps] = useState<RepResult[]>([]);
@@ -323,7 +325,7 @@ export function LiveView({ initialItem, workout }: { initialItem: string; workou
       c.hiddenSince ??= now;
       if (now - c.hiddenSince > 3000 && now - c.lastVis > 15000 && (rec.current || f.ready)) {
         c.lastVis = now;
-        speak('Ganzen Körper ins Bild bringen');
+        speak(detectorRef.current?.unsure ? 'Ich erkenne deinen Körper nicht sicher. Stell das Handy etwas anders hin' : 'Ganzen Körper ins Bild bringen');
       }
       return;
     }
@@ -413,8 +415,9 @@ export function LiveView({ initialItem, workout }: { initialItem: string; workou
       }
 
       const detector = detectorRef.current;
+      // slow models leave time for the camera image and the recording in between;
       // the object does the counting: it needs every frame, the skeleton is only drawn and gets a quarter of the time
-      if (detector && t - lastDetect >= (objRef.current?.counting ? Math.max(30, detectMs * 4) : 30)) {
+      if (detector && t - lastDetect >= Math.max(30, detectMs * (objRef.current?.counting ? 4 : 1.4))) {
         lastDetect = t;
         let pose: DetectedPose | null = null;
         try {
@@ -438,6 +441,7 @@ export function LiveView({ initialItem, workout }: { initialItem: string; workou
         if (counted || t - lastUi > 80) {
           lastUi = t;
           setFb(fbRef.current);
+          setUnsure(!!detectorRef.current?.unsure);
           coachRef.current(fbRef.current);
         }
       }
@@ -770,7 +774,7 @@ export function LiveView({ initialItem, workout }: { initialItem: string; workou
             </View>
             {fb.cue && (
               <Text variant="h2" testID="live-cue" style={{ textShadowColor: 'rgba(0,0,0,0.85)', textShadowRadius: 12, maxWidth: 420 }}>
-                {fb.cue}
+                {unsure && !fb.visible ? 'Körper nicht sicher erkannt' : fb.cue}
               </Text>
             )}
           </View>
