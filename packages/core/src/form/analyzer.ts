@@ -117,6 +117,9 @@ export function liftSpeed(track: { t: number; d: number }[], range: number, phas
 }
 const MAX_TRAIL = 150;
 
+/** holding the lifted position this long completes the rep (exercises that end standing) */
+const LIFTED_MS = 900;
+
 export function createFormAnalyzer(id: FormExerciseId) {
   const ex: FormExercise = FORM_EXERCISE_MAP[id];
   const fixedDir = ex.direction === 'up' ? 1 : -1;
@@ -130,6 +133,8 @@ export function createFormAnalyzer(id: FormExerciseId) {
   /** rest was guessed from a running movement and may still lie in the middle of it */
   let restGuessed = false;
   let phase: FormFeedback['phase'] = 'rest';
+  /** rep already counted at the top, waiting for the way back */
+  let counted: RepResult | null = null;
   let dir = fixedDir;
   /** free mode: direction of the first counted rep */
   let lockedDir: number | null = null;
@@ -248,7 +253,8 @@ export function createFormAnalyzer(id: FormExerciseId) {
     const pt = (i: number) => ({ x: frame.image[i]?.x ?? 0, y: frame.image[i]?.y ?? 0 });
     const lw = pt(15);
     const rw = pt(16);
-    const points = ex.path === 'dumbbells' ? [lw, rw] : [p.view === 'side' ? (p.side === 'left' ? lw : rw) : { x: (lw.x + rw.x) / 2, y: (lw.y + rw.y) / 2 }];
+    // from the side only the near hand, the far one is hidden or runs on top of it
+    const points = p.view === 'side' ? [p.side === 'left' ? lw : rw] : ex.path === 'dumbbells' ? [lw, rw] : [ { x: (lw.x + rw.x) / 2, y: (lw.y + rw.y) / 2 }];
     if (trails.length !== points.length) trails = points.map(() => []);
     points.forEach((q, i) => {
       trails[i].push(q);
@@ -278,7 +284,7 @@ export function createFormAnalyzer(id: FormExerciseId) {
   }
 
   function update(frame: PoseFrame): FormFeedback {
-    const pose = new PoseCtx(frame, ex.required);
+    const pose = new PoseCtx(frame, ex.required, lastPose);
     const t = frame.t;
     const base = { reps: results.length, lastRep, trails, rep: null as RepResult | null, holdMs };
     const both = !!ex.bothSides && pose.view !== 'side';
@@ -320,6 +326,23 @@ export function createFormAnalyzer(id: FormExerciseId) {
 
     const ctx = (p: PoseCtx, metric: number): RuleCtx => ({ pose: p, metric, rest: rest ?? metric, startLean, start: startPose });
     let completed: RepResult | null = null;
+    const finishRep = (backMs: number): RepResult => {
+      const r: RepResult = {
+        index: results.length + 1,
+        status: repWorst?.status ?? 'good',
+        cue: repWorst && repWorst.status !== 'good' ? (repWorst.cue ?? 'Ausführung prüfen') : 'Saubere Wiederholung',
+        extreme: Math.round(extreme),
+        outMs: Math.max(0, turnAt - repStart),
+        backMs,
+        t,
+        // free mode: the metric is a height in the image (down = larger), lifting = upwards
+        speed: liftSpeed(track, dir * (extreme - rest!), ex.id === 'free' ? (dir === -1 ? 'out' : 'back') : liftPhase(ex.id)),
+      };
+      results.push(r);
+      lastRep = r;
+      lastRepAt = t;
+      return r;
+    };
 
     const finishSettle = () => finalizeSettle(t);
     if (settle) {
@@ -356,6 +379,7 @@ export function createFormAnalyzer(id: FormExerciseId) {
           extremeCtx = pose;
           repStart = t;
           repWorst = null;
+          counted = null;
           trails = [];
           track = hist.slice(-4).map((h) => ({ t: h.t, d: d * (h.v - rest!) }));
         }
@@ -383,24 +407,24 @@ export function createFormAnalyzer(id: FormExerciseId) {
           extremeCtx = pose;
           phase = 'out';
         } else if (dir * (ema - rest) < exc() * 0.3) {
-          completed = {
-            index: results.length + 1,
-            status: repWorst?.status ?? 'good',
-            cue: repWorst && repWorst.status !== 'good' ? (repWorst.cue ?? 'Ausführung prüfen') : 'Saubere Wiederholung',
-            extreme: Math.round(extreme),
-            outMs: Math.max(0, turnAt - repStart),
-            backMs: Math.max(0, t - turnAt),
-            t,
-            // free mode: the metric is a height in the image (down = larger), lifting = upwards
-            speed: liftSpeed(track, exc(), ex.id === 'free' ? (dir === -1 ? 'out' : 'back') : liftPhase(ex.id)),
-          };
-          results.push(completed);
-          lastRep = completed;
-          lastRepAt = t;
-          settle = { result: completed, worst: repWorst, best: ema, ctx: pose, since: t, dir };
+          const back = Math.max(0, t - turnAt);
+          if (counted) {
+            counted.outMs = Math.max(0, turnAt - repStart);
+            counted.backMs = back;
+            counted.t = t;
+          } else completed = finishRep(back);
+          settle = { result: counted ?? completed!, worst: repWorst, best: ema, ctx: pose, since: t, dir };
           lockedDir = dir;
           phase = 'rest';
         }
+      }
+      // standing still at the top: the rep is done, also when the weight is not put down any more
+      if (ex.endsLifted && !counted && phase !== 'rest' && exc() >= minRom() && dir * (extreme - ema) < exc() * 0.15 && stable(LIFTED_MS)) {
+        if (phase === 'out') {
+          turnAt = stableSince ?? t;
+          repWorst = worse(repWorst, evalRules('extreme', ctx(extremeCtx ?? pose, extreme)));
+        }
+        counted = completed = finishRep(0);
       }
       if (phase !== 'rest' && t - repStart > REP_TIMEOUT_MS) {
         phase = 'rest';
@@ -476,7 +500,8 @@ export function createFormAnalyzer(id: FormExerciseId) {
       ok: results.filter((r) => r.status === 'ok').length,
       bad: results.filter((r) => r.status === 'bad').length,
       avgOutMs: avg(results.map((r) => r.outMs)),
-      avgBackMs: avg(results.map((r) => r.backMs)),
+      // a last rep held at the top has no way back
+      avgBackMs: avg(results.map((r) => r.backMs).filter((ms, i) => ms > 0 || i < results.length - 1)),
       results: [...results],
       holdMs: Math.round(holdMs),
     };
@@ -495,6 +520,8 @@ export function createFormAnalyzer(id: FormExerciseId) {
     settle = null;
     lockedDir = null;
     startPose = null;
+    lastPose = null;
+    counted = null;
     holdMs = 0;
     lastHoldT = null;
     shown = 'good';

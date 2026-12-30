@@ -478,3 +478,123 @@ describe('lifting speed per rep', () => {
     expect(speeds[2] / speeds[0]).toBeLessThan(0.62);
   });
 });
+
+describe('side view for every exercise', () => {
+  /** far arm and leg hidden and guessed somewhere else */
+  const guessFar = (f: PoseFrame, off = 0.12): PoseFrame => {
+    const far = [14, 16, 26, 28, 30, 32];
+    const move = (l: Landmark, i: number): Landmark => (far.includes(i) ? { ...l, x: l.x - off, y: l.y - off, visibility: 0.2 } : l);
+    return { ...f, image: f.image.map(move), world: f.world!.map(move) };
+  };
+
+  it('a hidden far arm or leg changes neither the value nor the verdict', () => {
+    let checked = 0;
+    for (const e of FORM_EXERCISES) {
+      // flies: own test below, the figure here has no depth
+      if (['free', 'fly', 'reversefly'].includes(e.id) || !e.views.includes('side')) continue;
+      for (const pose of [sideLegs(110, 30, { elbow: 80 }), sideLegs(170, 5, { elbow: 165 })]) {
+        const clean = new PoseCtx(frame(0, pose), e.required);
+        const hidden = new PoseCtx(guessFar(frame(0, pose)), e.required);
+        expect(hidden.view, e.id).toBe('side');
+        const [a, b] = [e.metric(clean)!, e.metric(hidden)!];
+        expect(Math.abs(a - b), e.id).toBeLessThan(2);
+        for (const r of e.rules) {
+          if (r.views && !r.views.includes('side')) continue;
+          const v = (p: PoseCtx) => r.check({ pose: p, metric: a, rest: a, startLean: p.leanSigned, start: p })?.status;
+          expect(v(hidden), `${e.id}/${r.id}`).toBe(v(clean));
+        }
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThan(40);
+  });
+
+  it('flies: a hidden far arm counts as the mirror image of the near one', () => {
+    const pose = sideLegs(170, 5, { elbow: 165 });
+    const spread = (deg: number, hidden: boolean) => {
+      const f = frame(0, pose);
+      const w = f.world!;
+      const [x, y] = [w[11].x, w[11].y];
+      for (const [sh, el, s] of [[11, 13, -1], [12, 14, 1]] as const) {
+        w[sh] = { x, y, z: s * 0.18 };
+        w[el] = { x: x + 0.3 * Math.cos((deg / 2) * D), y, z: s * (0.18 + 0.3 * Math.sin((deg / 2) * D)) };
+      }
+      if (hidden) {
+        w[14] = { x: x - 0.2, y: y + 0.3, z: 0 };
+        f.image = f.image.map((l, i) => (i % 2 === 0 && i > 12 ? { ...l, visibility: 0.2 } : l));
+      }
+      return new PoseCtx(f, ['shoulder', 'elbow']).armSpread;
+    };
+    for (const deg of [20, 90, 150]) {
+      expect(spread(deg, false)).toBeCloseTo(deg, 0);
+      expect(spread(deg, true)).toBeCloseTo(deg, 0);
+    }
+  });
+
+  it('shows one hand trail from the side and both from the front', () => {
+    expect(run('curl', (x) => sideLegs(176, 2, { elbow: lerp(165, 45)(x) }), 1).last.trails).toHaveLength(1);
+    expect(run('lateral', (x) => frontArms(lerp(12, 85)(x), lerp(12, 85)(x)), 1).last.trails).toHaveLength(2);
+  });
+
+  it('keeps side and view when the visibility only wobbles', () => {
+    const pose = sideLegs(120, 30);
+    const wobble = (better: number) => {
+      const f = frame(0, pose);
+      f.image = f.image.map((l, i) => ({ ...l, visibility: i % 2 === better ? 0.95 : 0.9 }));
+      return f;
+    };
+    let p = new PoseCtx(wobble(1), ['hip', 'knee', 'ankle']);
+    expect(p.side).toBe('left');
+    p = new PoseCtx(wobble(0), ['hip', 'knee', 'ankle'], p);
+    expect(p.side).toBe('left');
+    p = new PoseCtx(guessFar({ ...frame(0, pose), image: frame(0, pose).image.map((l, i) => ({ ...l, visibility: i % 2 ? 0.1 : 0.95 })) }, 0), ['hip', 'knee', 'ankle'], new PoseCtx(wobble(1), []));
+    expect(p.view).toBe('side');
+  });
+});
+
+describe('sets that end standing', () => {
+  const lift = (x: number) => sideLegs(lerp(115, 176)(x), lerp(62, 2)(x), 'hang-mid');
+  /** starts and ends upright, n times down and up */
+  const set = (id: FormExerciseId, n: number, holdMs: number) => {
+    const a = createFormAnalyzer(id);
+    let t = 0;
+    let events = 0;
+    const step = (x: number) => {
+      if (a.update(frame(t, lift(x))).rep) events++;
+      t += 1000 / 30;
+    };
+    for (let i = 0; i < 30; i++) step(1);
+    for (let r = 0; r < n; r++) for (let i = 1; i <= 60; i++) step((1 + Math.cos((2 * Math.PI * i) / 60)) / 2);
+    for (let i = 0; i < (holdMs / 1000) * 30; i++) step(1);
+    return { a, events, step };
+  };
+
+  it('counts the last rep that is held at the top, for every such exercise', () => {
+    const ids = FORM_EXERCISES.filter((e) => e.endsLifted).map((e) => e.id);
+    expect(ids).toEqual(expect.arrayContaining(['deadlift', 'kbswing', 'backext']));
+    for (const id of ids) {
+      const { a, events } = set(id, 4, 1500);
+      expect(events, id).toBe(4);
+      expect(a.summary().reps, id).toBe(4);
+    }
+  });
+
+  it('does not count it again when the weight is put down later', () => {
+    const { a, step } = set('deadlift', 2, 1500);
+    for (let i = 1; i <= 40; i++) step((1 + Math.cos((Math.PI * i) / 40)) / 2);
+    for (let i = 0; i < 40; i++) step(0);
+    expect(a.summary().reps).toBe(2);
+    expect(a.summary().results[1].backMs).toBeGreaterThan(300);
+  });
+
+  it('pausing at the top of every rep counts each rep once', () => {
+    expect(run('deadlift', lift, 3, { pauseMs: 1500 }).reps).toHaveLength(3);
+  });
+
+  it('holding the bottom of a squat is no rep', () => {
+    const a = createFormAnalyzer('squat');
+    for (let i = 0; i < 30; i++) a.update(frame(i * 33, sideLegs(175, 'balance')));
+    for (let i = 0; i < 90; i++) a.update(frame(1000 + i * 33, sideLegs(Math.max(80, 175 - i * 4), 'balance')));
+    expect(a.summary().reps).toBe(0);
+  });
+});

@@ -100,6 +100,8 @@ export interface FormExercise {
   path?: 'bar' | 'dumbbells';
   /** reps (default) or holding a position for time (plank) */
   mode?: 'reps' | 'hold';
+  /** a set can end in the lifted position (standing): holding it there completes the rep */
+  endsLifted?: boolean;
   /** band in metric units that counts as holding still (default 6°) */
   stableTol?: number;
   /** hold mode: is the body in the hold position at all */
@@ -207,6 +209,7 @@ export const FORM_EXERCISES: FormExercise[] = [
     views: ['side', 'diagonal'],
     setup: 'Seitlich filmen, Stange, Füße und Kopf im Bild.',
     direction: 'up',
+    endsLifted: true,
     minRom: 40,
     required: ['shoulder', 'hip', 'knee', 'ankle', 'wrist'],
     metric: (p) => p.angle(p.side, 'shoulder', 'hip', 'knee'),
@@ -522,6 +525,7 @@ export const FORM_EXERCISES: FormExercise[] = [
     views: ['side', 'diagonal'],
     setup: 'Seitlich filmen, ganzer Körper und Kettlebell im Bild.',
     direction: 'up',
+    endsLifted: true,
     minRom: 40,
     required: ['shoulder', 'hip', 'knee', 'wrist'],
     metric: (p) => p.angle(p.side, 'shoulder', 'hip', 'knee'),
@@ -540,6 +544,7 @@ export const FORM_EXERCISES: FormExercise[] = [
     views: ['side', 'diagonal'],
     setup: 'Seitlich filmen, Oberkörper und Beine im Bild.',
     direction: 'up',
+    endsLifted: true,
     minRom: 35,
     required: ['shoulder', 'hip', 'knee'],
     metric: (p) => p.angle(p.side, 'shoulder', 'hip', 'knee'),
@@ -577,7 +582,7 @@ export const FORM_EXERCISES: FormExercise[] = [
     path: 'bar',
     rules: [
       extreme((m) => grade(m, 82, 100, { ok: 'Höher ziehen', bad: 'Zu kurz, höher ziehen' })),
-      { id: 'chin', when: 'extreme', check: ({ pose }) => (pose.nose().y <= Math.min(pose.img('left', 'wrist').y, pose.img('right', 'wrist').y) + 0.06 * pose.torsoLen ? { status: 'good' } : { status: 'ok', cue: 'Kinn über die Stange' }) },
+      { id: 'chin', when: 'extreme', check: ({ pose }) => (pose.nose().y <= pose.top('wrist') + 0.06 * pose.torsoLen ? { status: 'good' } : { status: 'ok', cue: 'Kinn über die Stange' }) },
       end((m) => grade(m, 150, 135, { ok: 'Unten ganz strecken', bad: 'Unten Arme strecken' }, true)),
       swingRule('swing', 12, 22, 'Nicht schwingen'),
     ],
@@ -951,7 +956,7 @@ export const FORM_EXERCISES: FormExercise[] = [
     metric: elbowMin,
     path: 'dumbbells',
     rules: [
-      { id: 'face', when: 'extreme', check: ({ pose }) => (Math.min(pose.img('left', 'wrist').y, pose.img('right', 'wrist').y) <= pose.nose().y + 0.12 * pose.torsoLen ? { status: 'good' } : { status: 'ok', cue: 'Seil Richtung Stirn ziehen' }) },
+      { id: 'face', when: 'extreme', check: ({ pose }) => (pose.top('wrist') <= pose.nose().y + 0.12 * pose.torsoLen ? { status: 'good' } : { status: 'ok', cue: 'Seil Richtung Stirn ziehen' }) },
       { id: 'elbows', when: 'extreme', check: ({ pose }) => (pose.img(pose.side, 'elbow').y <= pose.img(pose.side, 'shoulder').y + 0.12 * pose.torsoLen ? { status: 'good' } : { status: 'ok', cue: 'Ellbogen hoch halten' }) },
     ],
   },

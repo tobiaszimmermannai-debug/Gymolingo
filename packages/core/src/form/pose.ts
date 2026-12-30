@@ -68,6 +68,9 @@ export const jointAngle = (a: Vec, b: Vec, c: Vec) => vecAngle(vsub(a, b), vsub(
 
 export const MIN_VISIBILITY = 0.5;
 
+/** how much better (sum of visibilities) the other body side must be seen before the analysis changes sides */
+const SIDE_SWITCH = 0.4;
+
 /** One frame with helpers: chosen side, view, 2D and 3D points. */
 export class PoseCtx {
   readonly t: number;
@@ -80,17 +83,20 @@ export class PoseCtx {
   constructor(
     private readonly frame: PoseFrame,
     required: Joint[] = [],
+    /** frame before: side and view only change when they clearly do, so that values do not jump */
+    prev: PoseCtx | null = null,
   ) {
     this.t = frame.t;
     const score = (s: Side) => required.reduce((a, j) => a + this.vis(s, j), 0) + this.vis(s, 'shoulder') + this.vis(s, 'hip');
-    this.side = score('left') >= score('right') ? 'left' : 'right';
+    const lead = score('left') - score('right');
+    this.side = prev && Math.abs(lead) < SIDE_SWITCH ? prev.side : lead >= 0 ? 'left' : 'right';
     const sl = this.img('left', 'shoulder');
     const sr = this.img('right', 'shoulder');
     const hm = vmid(this.img('left', 'hip'), this.img('right', 'hip'));
     const sm = vmid(sl, sr);
     this.torsoLen = Math.max(1e-6, Math.hypot(sm.x - hm.x, sm.y - hm.y));
     const width = Math.abs(sl.x - sr.x) / this.torsoLen;
-    this.view = width < 0.35 ? 'side' : width > 0.55 ? 'front' : 'diagonal';
+    this.view = width < (prev?.view === 'side' ? 0.42 : 0.35) ? 'side' : width > (prev?.view === 'front' ? 0.48 : 0.55) ? 'front' : 'diagonal';
     const nose = this.point(NOSE_INDEX, false);
     let dir = nose.x - sm.x;
     if (Math.abs(dir) < 0.02 * this.torsoLen) dir = this.img(this.side, 'foot').x - this.img(this.side, 'heel').x;
@@ -141,9 +147,21 @@ export class PoseCtx {
     return jointAngle(this.world(side, a), this.world(side, b), this.world(side, c));
   }
 
-  /** angle on both sides */
+  /** seen from the side the far arm or leg is hidden and its position only guessed */
+  private guessed(side: Side, joints: Joint[]): boolean {
+    return this.view === 'side' && side !== this.side && joints.some((j) => this.vis(side, j) < MIN_VISIBILITY);
+  }
+
+  /** angle on both sides; a hidden far side counts like the near one */
   angles(a: Joint, b: Joint, c: Joint): Record<Side, number> {
-    return { left: this.angle('left', a, b, c), right: this.angle('right', a, b, c) };
+    const of = (s: Side) => this.angle(this.guessed(s, [a, b, c]) ? this.side : s, a, b, c);
+    return { left: of('left'), right: of('right') };
+  }
+
+  /** image height of the higher one of both joints; a hidden far one is ignored */
+  top(joint: Joint): number {
+    const y = (s: Side) => this.img(this.guessed(s, [joint]) ? this.side : s, joint).y;
+    return Math.min(y('left'), y('right'));
   }
 
   mid(joint: Joint): Vec {
@@ -169,9 +187,14 @@ export class PoseCtx {
 
   /** 3D angle between both upper arms (fly / reverse fly), view independent */
   get armSpread(): number {
-    const l = vsub(this.world('left', 'elbow'), this.world('left', 'shoulder'));
-    const r = vsub(this.world('right', 'elbow'), this.world('right', 'shoulder'));
-    return vecAngle(l, r);
+    const arm = (s: Side) => vsub(this.world(s, 'elbow'), this.world(s, 'shoulder'));
+    const far: Side = this.side === 'left' ? 'right' : 'left';
+    const near = arm(this.side);
+    if (!this.guessed(far, ['elbow'])) return vecAngle(near, arm(far));
+    // hidden far arm: mirror image of the near one, both move together
+    const axis = vsub(this.world(this.side, 'shoulder'), this.world(far, 'shoulder'));
+    const k = (2 * (near.x * axis.x + near.y * axis.y + near.z * axis.z)) / (vlen(axis) ** 2 || 1);
+    return vecAngle(near, { x: near.x - k * axis.x, y: near.y - k * axis.y, z: near.z - k * axis.z });
   }
 
   /** angle between the upper arm and the torso (elbow drift), 3D */

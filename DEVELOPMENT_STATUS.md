@@ -98,6 +98,7 @@ Letzte Aktualisierung: 2026-09-30
 - ✅ Bildanleitung „Als App aufs Handy“ (`/install`, Nutzerwunsch 22.12.): passende Schritte je Handy (iOS 27, iOS 26, älter oder iPad, Android) mit nachgezeichneten Bildern, Version aus dem Safari-User-Agent vorgewählt und umschaltbar; Android mit direktem Installieren-Knopf, wenn Chrome ihn anbietet. Einstiege: Einladungsseite, Freunde einladen, Startbildschirm, Heute (ausblendbar), Einstellungen; in der installierten App ausgeblendet
 - ✅ Nutzer-Übersicht für den Betreiber (Einstellungen → Nutzer, Nutzerwunsch 22.12.): alle Konten mit zuletzt online, App installiert oder nur Browser, Gerät, seit wann, Tage mit Einträgen in 30 Tagen. Zugriff prüft die Datenbank (`private.app_admins`, nur per SQL Editor änderbar); keine Inhalte wie Gewicht oder Mahlzeiten; Hinweis dazu unter Datenschutz & Teilen
 - ✅ Kamera-Aufnahmen teilen (Nutzerwunsch 29.12.): in der Videoansicht und in der Galerie (auch mehrere), öffnet das Teilen-Menü des Handys mit der Videodatei (WhatsApp, Instagram, Nachrichten, Fotos); ohne Unterstützung Download. Geteilt wird das ganze, ungeschnittene Video
+- ✅ Kamera-Optimierungen für alle Übungen (30.12.): stabile Seitenwahl, verdeckte Körperseite wird nicht mehr bewertet, von der Seite nur eine Handspur, letzte Wiederholung zählt auch oben gehalten (`endsLifted`: Kreuzheben, Kettlebell Swing, Hyperextension)
 - ✅ Seitenansicht zeigt nur eine Schulter und eine Hüfte (Nutzerwunsch 30.12.), die verdeckte Körperseite wird nicht gezeichnet; ein wirklich sichtbares hinteres Bein (Ausfallschritt) bleibt (`form/skeleton.ts`)
 - ✅ Körper statt Rack verfolgen (Nutzerwunsch 29.12.): „Genau“ nutzt das große Pose-Modell, ein zweites Modell prüft dasselbe Bild laufend gegen (`form/guard.ts`). Bei Widerspruch: nichts zählen, Hinweis, neue Suche mit gedrehtem Bild. Schwellen an 32 Gym-Fotos gemessen; nicht am echten iPhone getestet
 - ✅ Trainingsauswahl beim Start (Nutzerwunsch 29.12.): „Training starten“ fragt, welches Training; empfohlen werden die zuletzt gemachten (max. 5, ab zwei Wochen Verlauf nur die der letzten 14 Tage), Rest unter „Alle anzeigen“, plus freies Training (`recommendPlanDays`)
@@ -182,7 +183,7 @@ Letzte Aktualisierung: 2026-09-30
 - Nutzer-Übersicht: `admin_users()`/`is_app_admin()` (Fehler 42501 für alle anderen), `report_client()` meldet je Start Gerät und ob aus dem Icon geöffnet (`profiles.last_client`, `app_since`). „Zuletzt online“ ausgeschaltet gilt auch hier. Personen ohne Konto sind absichtlich nicht erfasst (kein Tracking). Bei neuer Installation: `supabase/updates/2026-12-22-admin-users.sql` mit eigener E-Mail im SQL Editor ausführen.
 
 ## Letzter erfolgreich getesteter Stand
-- Stand „Körper-Prüfung der Kamera“ (29.12.): core 273/273, E2E lokal 40/40, Typecheck grün.
+- Stand „Körper-Prüfung der Kamera“ (29.12.): core 281/281, E2E lokal 40/40, Typecheck grün.
 - Stand „Teilen, Galerie, Sätze löschen, Trainingsauswahl“ (29.12.): core 260/260, E2E lokal 40/40, Typecheck grün.
 - Stand „Nutzer-Übersicht“ (22.12.): DB 100/100, E2E lokal 38/38, E2E Backend 7/7, Typecheck grün (lokaler Supabase-Stack läuft wieder, dafür `dockerd` starten).
 - Stand „Bildanleitung Installieren“ (22.12.): core 255/255, E2E lokal 38/38 (visuelle übersprungen), Typecheck grün. Nicht auf einem echten iPhone/Android geprüft; Backend-E2E nicht gelaufen (lokaler Supabase-Stack aus).
