@@ -1,5 +1,5 @@
 /** Canvas drawing for the live form check: camera image, skeleton, hand trails, recording overlay. */
-import { SKELETON, STATUS_LABEL_DE, type FormStatus, type Landmark, type TrailPoint } from '@gymolingo/core';
+import { STATUS_LABEL_DE, type FormStatus, type SkeletonDrawing, type TrailPoint } from '@gymolingo/core';
 import { STATUS_COLORS } from './settings';
 
 export interface Fit {
@@ -37,7 +37,7 @@ export function drawScene(
   video: HTMLVideoElement,
   fit: Fit & { contained?: boolean },
   mirror: boolean,
-  pose: Landmark[] | null,
+  skeleton: SkeletonDrawing | null,
   status: FormStatus | 'none',
   trails: TrailPoint[][],
   unit: number,
@@ -106,23 +106,20 @@ export function drawScene(
     }
   }
 
-  if (pose) {
+  if (skeleton) {
     const color = STATUS_COLORS[status];
-    const ok = (i: number) => (pose[i]?.visibility ?? 1) >= 0.5;
     ctx.lineCap = 'round';
     ctx.strokeStyle = color;
     ctx.lineWidth = 4.5 * unit;
-    for (const [a, b] of SKELETON) {
-      if (!ok(a) || !ok(b)) continue;
+    for (const [a, b] of skeleton.bones) {
       ctx.beginPath();
-      ctx.moveTo(...at(pose[a]));
-      ctx.lineTo(...at(pose[b]));
+      ctx.moveTo(...at(a));
+      ctx.lineTo(...at(b));
       ctx.stroke();
     }
     ctx.shadowBlur = 0;
-    for (let i = 11; i <= 32; i++) {
-      if (!ok(i) || (i >= 17 && i <= 22)) continue;
-      const [x, y] = at(pose[i]);
+    for (const p of skeleton.joints) {
+      const [x, y] = at(p);
       ctx.fillStyle = '#F4F5F7';
       ctx.beginPath();
       ctx.arc(x, y, 4.5 * unit, 0, Math.PI * 2);

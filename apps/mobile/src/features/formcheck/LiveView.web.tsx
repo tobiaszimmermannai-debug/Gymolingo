@@ -12,6 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   createFormAnalyzer,
   createObjectAnalyzer,
+  createSkeletonView,
   estimateFatigue,
   fatigueCue,
   FORM_EXERCISE_MAP,
@@ -28,6 +29,7 @@ import {
   type ObjectRep,
   type RepResult,
   type SetSummary,
+  type SkeletonDrawing,
   type TrackResult,
 } from '@gymolingo/core';
 import { Text } from '@/ui/Text';
@@ -163,7 +165,8 @@ export function LiveView({ initialItem, workout }: { initialItem: string; workou
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const analyzerRef = useRef<FormAnalyzer>(createFormAnalyzer(exerciseId));
   const detectorRef = useRef<PoseDetector | null>(null);
-  const poseRef = useRef<DetectedPose | null>(null);
+  const skeletonRef = useRef<SkeletonDrawing | null>(null);
+  const [skeletonView] = useState(createSkeletonView);
   const fbRef = useRef<FormFeedback | null>(null);
   const poseFbRef = useRef<FormFeedback | null>(null);
   const objRef = useRef<TrackedObject | null>(null);
@@ -426,7 +429,7 @@ export function LiveView({ initialItem, workout }: { initialItem: string; workou
           pose = null;
         }
         detectMs = performance.now() - t;
-        poseRef.current = pose;
+        skeletonRef.current = pose ? skeletonView(pose.image, vw / vh) : null;
         const f = analyzerRef.current.update({ t, aspect: vw / vh, image: pose?.image ?? [], world: pose?.world ?? null });
         poseFbRef.current = f;
         if (f.rep && !objRef.current?.counting) {
@@ -455,10 +458,10 @@ export function LiveView({ initialItem, workout }: { initialItem: string; workou
       const areaH = Math.max(h * 0.5, h - reservedRef.current * dpr);
       const fit = viewFit(w, areaH, vw, vh);
       fitRef.current = fit;
-      if (ctx) drawScene(ctx, video, fit, mirror, poseRef.current?.image ?? null, f?.status ?? 'none', trails, dpr, marker);
+      if (ctx) drawScene(ctx, video, fit, mirror, skeletonRef.current, f?.status ?? 'none', trails, dpr, marker);
       const r = rec.current;
       if (r) {
-        drawScene(r.ctx, video, { dx: 0, dy: 0, dw: r.canvas.width, dh: r.canvas.height }, mirror, poseRef.current?.image ?? null, f?.status ?? 'none', trails, r.canvas.width / 720, marker);
+        drawScene(r.ctx, video, { dx: 0, dy: 0, dw: r.canvas.width, dh: r.canvas.height }, mirror, skeletonRef.current, f?.status ?? 'none', trails, r.canvas.width / 720, marker);
         drawHud(r.ctx, labelRef.current, holdRef.current ? Math.floor((f?.holdMs ?? 0) / 1000) : Math.max(0, (f?.reps ?? 0) + adjRef.current - r.repsAtStart - r.adjAtStart), f?.status ?? 'none', f?.cue ?? null);
         if (Date.now() - r.start > MAX_RECORD_MS) stopRecording();
       }

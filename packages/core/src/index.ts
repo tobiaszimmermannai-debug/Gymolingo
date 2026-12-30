@@ -42,3 +42,4 @@ export * from './nutrition/fridge';
 export * from './nutrition/shopping';
 export * from './training/recommendDays';
 export * from './form/guard';
+export * from './form/skeleton';
